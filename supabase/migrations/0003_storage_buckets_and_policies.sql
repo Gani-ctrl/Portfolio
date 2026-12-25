@@ -51,30 +51,16 @@ ON CONFLICT (id) DO UPDATE SET
   file_size_limit = EXCLUDED.file_size_limit,
   allowed_mime_types = EXCLUDED.allowed_mime_types;
 
--- Public Read Policies (restricted strictly to approved buckets and safe prefixes)
-CREATE POLICY "Public read profile and project assets"
+-- Public & Private Read Policies (combined per-bucket scopes to avoid multiple permissive SELECT policies)
+CREATE POLICY "Portfolio storage read policy"
   ON storage.objects FOR SELECT
   TO anon, authenticated
-  USING (
-    bucket_id IN ('profile-assets', 'project-assets', 'resume-assets', 'portfolio-assets')
-    AND (storage.foldername(name))[1] = 'public'
-  );
-
-CREATE POLICY "Public read approved certificate previews only"
-  ON storage.objects FOR SELECT
-  TO anon, authenticated
-  USING (
-    bucket_id = 'certificate-assets'
-    AND (storage.foldername(name))[1] = 'public'
-  );
-
--- Authenticated Portfolio Admin Read (for private originals & verification PDFs)
-CREATE POLICY "Admin read all portfolio storage"
-  ON storage.objects FOR SELECT
-  TO authenticated
   USING (
     bucket_id IN ('profile-assets', 'project-assets', 'certificate-assets', 'resume-assets', 'portfolio-assets')
-    AND public.is_portfolio_admin()
+    AND (
+      (storage.foldername(name))[1] = 'public'
+      OR (SELECT public.is_portfolio_admin())
+    )
   );
 
 -- Authorized Upload Policy (no anonymous uploads)
@@ -83,7 +69,7 @@ CREATE POLICY "Admin insert portfolio storage"
   TO authenticated
   WITH CHECK (
     bucket_id IN ('profile-assets', 'project-assets', 'certificate-assets', 'resume-assets', 'portfolio-assets')
-    AND public.is_portfolio_admin()
+    AND (SELECT public.is_portfolio_admin())
   );
 
 -- Authorized Update Policy
@@ -92,11 +78,11 @@ CREATE POLICY "Admin update portfolio storage"
   TO authenticated
   USING (
     bucket_id IN ('profile-assets', 'project-assets', 'certificate-assets', 'resume-assets', 'portfolio-assets')
-    AND public.is_portfolio_admin()
+    AND (SELECT public.is_portfolio_admin())
   )
   WITH CHECK (
     bucket_id IN ('profile-assets', 'project-assets', 'certificate-assets', 'resume-assets', 'portfolio-assets')
-    AND public.is_portfolio_admin()
+    AND (SELECT public.is_portfolio_admin())
   );
 
 -- Authorized Delete Policy
@@ -105,5 +91,5 @@ CREATE POLICY "Admin delete portfolio storage"
   TO authenticated
   USING (
     bucket_id IN ('profile-assets', 'project-assets', 'certificate-assets', 'resume-assets', 'portfolio-assets')
-    AND public.is_portfolio_admin()
+    AND (SELECT public.is_portfolio_admin())
   );

@@ -27,7 +27,8 @@ Copy `.env.example` to `.env` (gitignored):
 2. Execute `supabase/migrations/0002_rls_security_policies.sql`
 3. Execute `supabase/migrations/0003_storage_buckets_and_policies.sql`
 4. Execute `supabase/migrations/0004_contact_dual_notifications.sql`
-5. Execute `supabase/seed.sql`
+5. Execute `supabase/migrations/0005_fk_covering_indexes.sql`
+6. Execute `supabase/seed.sql`
 
 ## Workspace Commands
 

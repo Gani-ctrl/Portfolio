@@ -18,14 +18,18 @@
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- Shared updated_at trigger function
+-- Shared updated_at trigger function (pinned empty search_path for Supabase security advisor)
 CREATE OR REPLACE FUNCTION public.set_updated_at()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
 BEGIN
-  NEW.updated_at = timezone('utc', now());
+  NEW.updated_at = pg_catalog.timezone('utc', pg_catalog.now());
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 -- 1. site_settings
 CREATE TABLE IF NOT EXISTS public.site_settings (

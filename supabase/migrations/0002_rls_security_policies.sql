@@ -8,16 +8,40 @@
 --   - Catalog writes: Strictly restricted to service_role (backend admin API).
 -- ============================================================================
 
--- Helper check for portfolio admin JWT claim (if authenticated dashboard is added later)
+-- Helper check for portfolio admin JWT claim (SECURITY INVOKER + pinned search_path)
 CREATE OR REPLACE FUNCTION public.is_portfolio_admin()
-RETURNS BOOLEAN AS $$
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY INVOKER
+STABLE
+SET search_path = ''
+AS $$
 BEGIN
   RETURN COALESCE(
-    (auth.jwt() -> 'app_metadata' ->> 'role') = 'portfolio_admin',
+    ((SELECT auth.jwt()) -> 'app_metadata' ->> 'role') = 'portfolio_admin',
     false
   );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
+$$;
+
+-- Data API role grants (combined with strict RLS below)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_portfolio_admin() TO anon, authenticated;
+GRANT SELECT ON
+  public.site_settings,
+  public.social_links,
+  public.technology_categories,
+  public.technologies,
+  public.projects,
+  public.project_media,
+  public.certificates,
+  public.roles,
+  public.role_skills,
+  public.role_projects,
+  public.role_certificates
+TO anon, authenticated;
+GRANT INSERT ON public.contact_messages TO anon, authenticated;
+REVOKE SELECT, UPDATE, DELETE ON public.contact_messages FROM anon;
 
 -- Enable RLS on every table (never disable RLS)
 ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
@@ -37,17 +61,17 @@ ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Public read site_settings"
   ON public.site_settings FOR SELECT
   TO anon, authenticated
-  USING (setting_key = 'default' OR public.is_portfolio_admin());
+  USING (setting_key = 'default' OR (SELECT public.is_portfolio_admin()));
 
 CREATE POLICY "Public read published social_links"
   ON public.social_links FOR SELECT
   TO anon, authenticated
-  USING (is_published = true OR public.is_portfolio_admin());
+  USING (is_published = true OR (SELECT public.is_portfolio_admin()));
 
 CREATE POLICY "Public read published technology_categories"
   ON public.technology_categories FOR SELECT
   TO anon, authenticated
-  USING (is_published = true OR public.is_portfolio_admin());
+  USING (is_published = true OR (SELECT public.is_portfolio_admin()));
 
 CREATE POLICY "Public read technologies of published categories"
   ON public.technologies FOR SELECT
@@ -57,35 +81,37 @@ CREATE POLICY "Public read technologies of published categories"
       SELECT 1 FROM public.technology_categories tc
       WHERE tc.id = technologies.category_id AND tc.is_published = true
     )
-    OR public.is_portfolio_admin()
+    OR (SELECT public.is_portfolio_admin())
   );
 
 CREATE POLICY "Public read published projects"
   ON public.projects FOR SELECT
   TO anon, authenticated
-  USING (is_published = true OR public.is_portfolio_admin());
+  USING (is_published = true OR (SELECT public.is_portfolio_admin()));
 
 CREATE POLICY "Public read public project_media"
   ON public.project_media FOR SELECT
   TO anon, authenticated
   USING (
-    is_public = true
-    AND EXISTS (
-      SELECT 1 FROM public.projects p
-      WHERE p.id = project_media.project_id AND p.is_published = true
+    (
+      is_public = true
+      AND EXISTS (
+        SELECT 1 FROM public.projects p
+        WHERE p.id = project_media.project_id AND p.is_published = true
+      )
     )
-    OR public.is_portfolio_admin()
+    OR (SELECT public.is_portfolio_admin())
   );
 
 CREATE POLICY "Public read published certificates"
   ON public.certificates FOR SELECT
   TO anon, authenticated
-  USING (is_published = true OR public.is_portfolio_admin());
+  USING (is_published = true OR (SELECT public.is_portfolio_admin()));
 
 CREATE POLICY "Public read published roles"
   ON public.roles FOR SELECT
   TO anon, authenticated
-  USING (is_published = true OR public.is_portfolio_admin());
+  USING (is_published = true OR (SELECT public.is_portfolio_admin()));
 
 CREATE POLICY "Public read role_skills"
   ON public.role_skills FOR SELECT
@@ -95,37 +121,41 @@ CREATE POLICY "Public read role_skills"
       SELECT 1 FROM public.roles r
       WHERE r.id = role_skills.role_id AND r.is_published = true
     )
-    OR public.is_portfolio_admin()
+    OR (SELECT public.is_portfolio_admin())
   );
 
 CREATE POLICY "Public read role_projects"
   ON public.role_projects FOR SELECT
   TO anon, authenticated
   USING (
-    EXISTS (
-      SELECT 1 FROM public.roles r
-      WHERE r.id = role_projects.role_id AND r.is_published = true
+    (
+      EXISTS (
+        SELECT 1 FROM public.roles r
+        WHERE r.id = role_projects.role_id AND r.is_published = true
+      )
+      AND EXISTS (
+        SELECT 1 FROM public.projects p
+        WHERE p.id = role_projects.project_id AND p.is_published = true
+      )
     )
-    AND EXISTS (
-      SELECT 1 FROM public.projects p
-      WHERE p.id = role_projects.project_id AND p.is_published = true
-    )
-    OR public.is_portfolio_admin()
+    OR (SELECT public.is_portfolio_admin())
   );
 
 CREATE POLICY "Public read role_certificates"
   ON public.role_certificates FOR SELECT
   TO anon, authenticated
   USING (
-    EXISTS (
-      SELECT 1 FROM public.roles r
-      WHERE r.id = role_certificates.role_id AND r.is_published = true
+    (
+      EXISTS (
+        SELECT 1 FROM public.roles r
+        WHERE r.id = role_certificates.role_id AND r.is_published = true
+      )
+      AND EXISTS (
+        SELECT 1 FROM public.certificates c
+        WHERE c.id = role_certificates.certificate_id AND c.is_published = true
+      )
     )
-    AND EXISTS (
-      SELECT 1 FROM public.certificates c
-      WHERE c.id = role_certificates.certificate_id AND c.is_published = true
-    )
-    OR public.is_portfolio_admin()
+    OR (SELECT public.is_portfolio_admin())
   );
 
 -- 2. Contact Messages Policies (Write-once for public, Admin-only read/manage)
@@ -143,34 +173,55 @@ CREATE POLICY "Public insert contact_messages with validation"
 CREATE POLICY "Admin read contact_messages"
   ON public.contact_messages FOR SELECT
   TO authenticated
-  USING (public.is_portfolio_admin());
+  USING ((SELECT public.is_portfolio_admin()));
 
 CREATE POLICY "Admin update contact_messages"
   ON public.contact_messages FOR UPDATE
   TO authenticated
-  USING (public.is_portfolio_admin())
-  WITH CHECK (public.is_portfolio_admin());
+  USING ((SELECT public.is_portfolio_admin()))
+  WITH CHECK ((SELECT public.is_portfolio_admin()));
 
 CREATE POLICY "Admin delete contact_messages"
   ON public.contact_messages FOR DELETE
   TO authenticated
-  USING (public.is_portfolio_admin());
+  USING ((SELECT public.is_portfolio_admin()));
 
--- 3. Explicit Admin Write Policies for Catalog Tables (service_role bypasses RLS natively)
-CREATE POLICY "Admin write projects"
-  ON public.projects FOR ALL
-  TO authenticated
-  USING (public.is_portfolio_admin())
-  WITH CHECK (public.is_portfolio_admin());
+-- 3. Explicit Admin Write Policies (split INSERT/UPDATE/DELETE to avoid overlapping SELECT policy warnings)
+CREATE POLICY "Admin insert projects"
+  ON public.projects FOR INSERT TO authenticated
+  WITH CHECK ((SELECT public.is_portfolio_admin()));
 
-CREATE POLICY "Admin write certificates"
-  ON public.certificates FOR ALL
-  TO authenticated
-  USING (public.is_portfolio_admin())
-  WITH CHECK (public.is_portfolio_admin());
+CREATE POLICY "Admin update projects"
+  ON public.projects FOR UPDATE TO authenticated
+  USING ((SELECT public.is_portfolio_admin()))
+  WITH CHECK ((SELECT public.is_portfolio_admin()));
 
-CREATE POLICY "Admin write site_settings"
-  ON public.site_settings FOR ALL
-  TO authenticated
-  USING (public.is_portfolio_admin())
-  WITH CHECK (public.is_portfolio_admin());
+CREATE POLICY "Admin delete projects"
+  ON public.projects FOR DELETE TO authenticated
+  USING ((SELECT public.is_portfolio_admin()));
+
+CREATE POLICY "Admin insert certificates"
+  ON public.certificates FOR INSERT TO authenticated
+  WITH CHECK ((SELECT public.is_portfolio_admin()));
+
+CREATE POLICY "Admin update certificates"
+  ON public.certificates FOR UPDATE TO authenticated
+  USING ((SELECT public.is_portfolio_admin()))
+  WITH CHECK ((SELECT public.is_portfolio_admin()));
+
+CREATE POLICY "Admin delete certificates"
+  ON public.certificates FOR DELETE TO authenticated
+  USING ((SELECT public.is_portfolio_admin()));
+
+CREATE POLICY "Admin insert site_settings"
+  ON public.site_settings FOR INSERT TO authenticated
+  WITH CHECK ((SELECT public.is_portfolio_admin()));
+
+CREATE POLICY "Admin update site_settings"
+  ON public.site_settings FOR UPDATE TO authenticated
+  USING ((SELECT public.is_portfolio_admin()))
+  WITH CHECK ((SELECT public.is_portfolio_admin()));
+
+CREATE POLICY "Admin delete site_settings"
+  ON public.site_settings FOR DELETE TO authenticated
+  USING ((SELECT public.is_portfolio_admin()));
