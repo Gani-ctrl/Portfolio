@@ -1,0 +1,22 @@
+{
+  "name": "ganesh-dasari-portfolio-monorepo",
+  "private": true,
+  "version": "2.0.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev:frontend",
+    "dev:frontend": "npm --workspace=@portfolio/frontend run dev",
+    "dev:backend": "npm --workspace=@portfolio/backend run dev",
+    "build:packages": "npm --workspace=@portfolio/shared-types run build && npm --workspace=@portfolio/validation run build",
+    "build": "npm run build:packages && npm --workspace=@portfolio/backend run build && npm --workspace=@portfolio/frontend run build",
+    "build:frontend": "npm run build:packages && npm --workspace=@portfolio/frontend run build",
+    "build:backend": "npm run build:packages && npm --workspace=@portfolio/backend run build",
+    "typecheck": "npm --workspace=@portfolio/shared-types run typecheck && npm --workspace=@portfolio/validation run typecheck && npm --workspace=@portfolio/backend run typecheck && npm --workspace=@portfolio/frontend run typecheck",
+    "lint": "npm --workspace=@portfolio/backend run lint && npm --workspace=@portfolio/frontend run lint",
+    "test": "npm run build:packages && npm --workspace=@portfolio/backend run test",
+    "preview:frontend": "npm --workspace=@portfolio/frontend run preview"
+  }
+}

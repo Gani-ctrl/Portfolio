@@ -1,0 +1,136 @@
+/* ============================================================================
+ * Design System Tokens — Dual Theme (Dark Luxury Tech & Light Editorial)
+ * Phase 2 & Phase 3 Visual Identity
+ * ============================================================================ */
+
+:root,
+:root.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Core Backgrounds */
+  --bg-obsidian: #080a10;
+  --bg-midnight: #0b1220;
+  --bg-deep-navy: #101b2d;
+  --bg-graphite: #151b26;
+
+  /* Layered Card Surfaces */
+  --surface-1: #111a29;
+  --surface-2: #162235;
+  --surface-3: #1b2638;
+  --surface-glass: rgba(17, 26, 41, 0.78);
+  --surface-glass-strong: rgba(11, 18, 32, 0.9);
+  --surface-hover: rgba(27, 38, 56, 0.92);
+
+  /* Typography */
+  --text-primary: #f5f7fc;
+  --text-secondary: #b8c2d2;
+  --text-muted: #8290a3;
+  --text-on-accent: #080a10;
+
+  /* Restrained Premium Accents */
+  --accent-gold: #e9bd72;
+  --accent-gold-soft: #f5d18a;
+  --accent-blue: #5c9dff;
+  --accent-cyan: #67d9e8;
+  --accent-violet: #9585d8;
+  --accent-emerald: #72c6a0;
+
+  /* Borders & Hairlines */
+  --border-subtle: rgba(184, 194, 210, 0.12);
+  --border-medium: rgba(184, 194, 210, 0.22);
+  --border-strong: rgba(233, 189, 114, 0.38);
+
+  /* Elevation & Ambient Glows */
+  --shadow-card: 0 18px 42px -18px rgba(0, 0, 0, 0.65);
+  --shadow-elevated: 0 26px 60px -20px rgba(0, 0, 0, 0.78);
+  --glow-gold: rgba(233, 189, 114, 0.14);
+  --glow-blue: rgba(92, 157, 255, 0.12);
+  --glow-cyan: rgba(103, 217, 232, 0.12);
+
+  /* Composed Surface Gradients */
+  --gradient-card: linear-gradient(
+    145deg,
+    rgba(22, 34, 53, 0.85) 0%,
+    rgba(11, 18, 32, 0.94) 100%
+  );
+  --gradient-card-gold: linear-gradient(
+    145deg,
+    rgba(233, 189, 114, 0.11) 0%,
+    rgba(17, 26, 41, 0.94) 55%,
+    rgba(11, 18, 32, 0.98) 100%
+  );
+  --gradient-accent-btn: linear-gradient(135deg, #e9bd72 0%, #f5d18a 100%);
+  --gradient-portrait-frame: linear-gradient(
+    155deg,
+    rgba(16, 27, 45, 0.95) 0%,
+    rgba(8, 10, 16, 0.98) 100%
+  );
+
+  /* Motion Timing Tokens */
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --motion-duration-fast: 200ms;
+  --motion-duration-base: 280ms;
+  --motion-duration-slow: 520ms;
+}
+
+:root.light,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Pearl White & Warm White Editorial Canvas */
+  --bg-obsidian: #f8f9fc;
+  --bg-midnight: #ffffff;
+  --bg-deep-navy: #eef1f5;
+  --bg-graphite: #dce2ea;
+
+  /* Layered Light Surfaces */
+  --surface-1: #ffffff;
+  --surface-2: #f8f9fc;
+  --surface-3: #eef1f5;
+  --surface-glass: rgba(255, 255, 255, 0.88);
+  --surface-glass-strong: rgba(255, 255, 255, 0.95);
+  --surface-hover: #eef1f5;
+
+  /* Deep Navy & Slate Editorial Typography */
+  --text-primary: #172238;
+  --text-secondary: #596579;
+  --text-muted: #6c788c;
+  --text-on-accent: #ffffff;
+
+  /* Champagne Gold Primary + Muted Navy Secondary (Never dominant blue) */
+  --accent-gold: #b98b45;
+  --accent-gold-soft: #9c7131;
+  --accent-blue: #344d70;
+  --accent-cyan: #2b6e88;
+  --accent-violet: #62569a;
+  --accent-emerald: #2c785c;
+
+  /* Hairline Neutral Borders */
+  --border-subtle: rgba(23, 34, 56, 0.1);
+  --border-medium: rgba(23, 34, 56, 0.18);
+  --border-strong: rgba(185, 139, 69, 0.45);
+
+  /* Crisp Soft Architectural Shadows */
+  --shadow-card:
+    0 12px 28px -12px rgba(23, 34, 56, 0.08),
+    0 1px 3px rgba(23, 34, 56, 0.04);
+  --shadow-elevated:
+    0 22px 46px -14px rgba(23, 34, 56, 0.12),
+    0 4px 12px rgba(23, 34, 56, 0.05);
+  --glow-gold: rgba(185, 139, 69, 0.12);
+  --glow-blue: rgba(52, 77, 112, 0.08);
+  --glow-cyan: rgba(43, 110, 136, 0.08);
+
+  /* Editorial Surface Treatments (Minimal gradients) */
+  --gradient-card: linear-gradient(180deg, #ffffff 0%, #f8f9fc 100%);
+  --gradient-card-gold: linear-gradient(
+    145deg,
+    rgba(185, 139, 69, 0.06) 0%,
+    #ffffff 50%,
+    #f8f9fc 100%
+  );
+  --gradient-accent-btn: linear-gradient(135deg, #172238 0%, #344d70 100%);
+  --gradient-portrait-frame: linear-gradient(155deg, #ffffff 0%, #eef1f5 100%);
+}

@@ -1,0 +1,153 @@
+import type { RoleSlug } from "@portfolio/shared-types";
+
+interface RoleIllustrationProps {
+  roleId: RoleSlug;
+}
+
+export function RoleIllustration({ roleId }: RoleIllustrationProps) {
+  return (
+    <div className="relative mt-6 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-2)]/70 p-4">
+      <svg
+        viewBox="0 0 340 170"
+        className="h-36 w-full"
+        fill="none"
+        aria-hidden="true"
+      >
+        <defs>
+          <radialGradient id={`role-glow-${roleId}`} cx="0.5" cy="0.55" r="0.5">
+            <stop
+              offset="0%"
+              stopColor={
+                roleId === "ui-ux-developer"
+                  ? "#E9BD72"
+                  : roleId === "full-stack-developer"
+                    ? "#67D9E8"
+                    : roleId === "software-developer"
+                      ? "#5C9DFF"
+                      : "#9585D8"
+              }
+              stopOpacity="0.26"
+            />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <rect width="340" height="170" fill={`url(#role-glow-${roleId})`} />
+
+        {roleId === "ui-ux-developer" && (
+          <>
+            <rect
+              x="46"
+              y="28"
+              width="190"
+              height="112"
+              rx="12"
+              fill="var(--surface-1)"
+              stroke="var(--accent-gold)"
+              strokeOpacity="0.5"
+            />
+            <rect x="64" y="46" width="68" height="10" rx="5" fill="var(--accent-gold)" fillOpacity="0.5" />
+            <rect x="64" y="66" width="154" height="44" rx="8" fill="var(--surface-3)" />
+            <rect
+              x="164"
+              y="56"
+              width="126"
+              height="82"
+              rx="12"
+              fill="var(--surface-2)"
+              stroke="var(--border-strong)"
+            />
+            <circle cx="192" cy="84" r="12" fill="var(--accent-gold)" fillOpacity="0.28" stroke="var(--accent-gold)" />
+            <rect x="212" y="76" width="60" height="7" rx="3.5" fill="var(--text-primary)" fillOpacity="0.35" />
+            <rect x="212" y="90" width="46" height="6" rx="3" fill="var(--text-secondary)" fillOpacity="0.28" />
+          </>
+        )}
+
+        {roleId === "full-stack-developer" && (
+          <>
+            <rect
+              x="42"
+              y="24"
+              width="256"
+              height="34"
+              rx="8"
+              fill="var(--surface-1)"
+              stroke="#67D9E8"
+              strokeOpacity="0.48"
+            />
+            <circle cx="62" cy="41" r="5" fill="#67D9E8" />
+            <rect x="78" y="37" width="90" height="8" rx="4" fill="var(--text-primary)" fillOpacity="0.3" />
+            <rect
+              x="42"
+              y="70"
+              width="120"
+              height="74"
+              rx="10"
+              fill="var(--surface-1)"
+              stroke="var(--border-medium)"
+            />
+            <rect x="56" y="86" width="92" height="8" rx="4" fill="#67D9E8" fillOpacity="0.5" />
+            <rect x="56" y="102" width="76" height="7" rx="3.5" fill="var(--text-secondary)" fillOpacity="0.28" />
+            <rect
+              x="178"
+              y="70"
+              width="120"
+              height="74"
+              rx="10"
+              fill="var(--surface-1)"
+              stroke="var(--accent-gold)"
+              strokeOpacity="0.45"
+            />
+            <ellipse cx="238" cy="96" rx="32" ry="9" fill="var(--accent-gold)" fillOpacity="0.2" stroke="var(--accent-gold)" />
+            <path d="M206 96V122C206 127 270 127 270 122V96" stroke="var(--accent-gold)" strokeOpacity="0.7" />
+          </>
+        )}
+
+        {roleId === "software-developer" && (
+          <>
+            <rect
+              x="64"
+              y="24"
+              width="212"
+              height="112"
+              rx="12"
+              fill="var(--surface-1)"
+              stroke="#5C9DFF"
+              strokeOpacity="0.5"
+            />
+            <path d="M46 140H294L282 150H58L46 140Z" fill="var(--surface-3)" stroke="var(--border-medium)" />
+            <text
+              x="170"
+              y="88"
+              textAnchor="middle"
+              fill="#5C9DFF"
+              fontSize="26"
+              fontWeight="700"
+              fontFamily="JetBrains Mono, monospace"
+            >
+              &lt;/&gt;
+            </text>
+            <rect x="86" y="42" width="54" height="6" rx="3" fill="var(--text-secondary)" fillOpacity="0.3" />
+            <rect x="86" y="108" width="168" height="7" rx="3.5" fill="#5C9DFF" fillOpacity="0.35" />
+          </>
+        )}
+
+        {roleId === "ai-engineer" && (
+          <>
+            <circle cx="80" cy="52" r="10" fill="#9585D8" fillOpacity="0.28" stroke="#9585D8" />
+            <circle cx="80" cy="118" r="10" fill="#67D9E8" fillOpacity="0.28" stroke="#67D9E8" />
+            <circle cx="170" cy="85" r="24" fill="var(--surface-1)" stroke="#9585D8" strokeWidth="1.8" />
+            <circle cx="170" cy="85" r="9" fill="#9585D8" />
+            <circle cx="260" cy="52" r="10" fill="var(--accent-gold)" fillOpacity="0.28" stroke="var(--accent-gold)" />
+            <circle cx="260" cy="118" r="10" fill="#72C6A0" fillOpacity="0.28" stroke="#72C6A0" />
+            <path
+              d="M90 54L147 78M90 116L147 92M194 78L250 54M194 92L250 116"
+              stroke="var(--border-medium)"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+          </>
+        )}
+      </svg>
+    </div>
+  );
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en" class="scroll-smooth dark" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dasari Tirumala Ganesh — Developer | Designer | Technology Enthusiast</title>
+    <meta
+      name="description"
+      content="Portfolio of Dasari Tirumala Ganesh — Computer Science graduate specializing in UI/UX Design, Full-Stack Development, Software Engineering, and Applied AI."
+    />
+    <meta name="theme-color" content="#080A10" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var key = "portfolio-theme";
+          var stored = window.localStorage.getItem(key);
+          var preferred =
+            stored === "light" || stored === "dark"
+              ? stored
+              : window.matchMedia &&
+                  window.matchMedia("(prefers-color-scheme: light)").matches
+                ? "light"
+                : "dark";
+          var root = document.documentElement;
+          root.classList.remove("dark", "light");
+          root.classList.add(preferred);
+          root.setAttribute("data-theme", preferred);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute("content", preferred === "light" ? "#F8F9FC" : "#080A10");
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="antialiased selection:bg-[#E9BD72]/25 selection:text-inherit">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
