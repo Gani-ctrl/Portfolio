@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { createApp, type AppOptions } from "../app.js";
 import {
+  getAdminApiKeyDiagnostics,
   loadBackendEnv,
   validateBackendStartupEnv,
   type BackendEnv,
@@ -1292,13 +1293,13 @@ test("Render production env enforces 0.0.0.0 host, dynamic PORT priority, requir
     assert.equal(noPortCheck.valid, false);
     assert.ok(noPortCheck.errors.some((e) => e.includes("PORT")));
 
-    // Render auto-detection when NODE_ENV is omitted
+    // Render auto-detection when NODE_ENV is omitted (also accepts keys without overly broad prefix rejection)
     delete process.env.NODE_ENV;
     process.env.RENDER = "true";
     process.env.PORT = "10000";
     process.env.SUPABASE_URL = "https://example.supabase.co";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_test_value_123456";
-    process.env.PORTFOLIO_ADMIN_API_KEY = "render-admin-api-key-verified";
+    process.env.PORTFOLIO_ADMIN_API_KEY = "your-custom-prod-key-2026";
     delete process.env.RESEND_API_KEY;
     delete process.env.EMAIL_FROM;
 
@@ -1306,9 +1307,34 @@ test("Render production env enforces 0.0.0.0 host, dynamic PORT priority, requir
     assert.equal(renderLoaded.nodeEnv, "production");
     assert.equal(renderLoaded.host, "0.0.0.0");
     assert.equal(renderLoaded.port, 10000);
+    assert.equal(renderLoaded.adminApiKey, "your-custom-prod-key-2026");
+
+    const diag = getAdminApiKeyDiagnostics(renderLoaded);
+    assert.deepEqual(diag, {
+      exists: true,
+      nonEmpty: true,
+      productionMode: true,
+      rejectedPlaceholder: false,
+      whitespaceKeyDetected: false,
+    });
+
     const renderCheck = validateBackendStartupEnv(renderLoaded);
     assert.equal(renderCheck.valid, true);
     assert.ok(renderCheck.warnings.some((w) => w.includes("RESEND_API_KEY")));
+
+    // Empty primary key falls back cleanly to ADMIN_API_TOKEN without ?? short-circuiting
+    process.env.PORTFOLIO_ADMIN_API_KEY = "";
+    process.env.ADMIN_API_TOKEN = "token-fallback-verified-2026";
+    const tokenLoaded = loadBackendEnv();
+    assert.equal(tokenLoaded.adminApiKey, "token-fallback-verified-2026");
+
+    // Exact placeholder still rejected in production
+    delete process.env.ADMIN_API_TOKEN;
+    process.env.PORTFOLIO_ADMIN_API_KEY = "replace-with-strong-random-admin-token";
+    const placeholderLoaded = loadBackendEnv();
+    assert.equal(placeholderLoaded.adminApiKey, null);
+    assert.equal(getAdminApiKeyDiagnostics(placeholderLoaded).rejectedPlaceholder, true);
+    assert.equal(validateBackendStartupEnv(placeholderLoaded).valid, false);
   } finally {
     for (const key of Object.keys(process.env)) {
       if (!(key in snapshot)) {

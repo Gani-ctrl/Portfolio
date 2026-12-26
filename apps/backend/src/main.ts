@@ -3,15 +3,17 @@ import path from "node:path";
 import { createApp } from "./app.js";
 import { ensureInitialAdminFromEnv } from "./modules/auth/auth.service.js";
 import {
+  getAdminApiKeyDiagnostics,
   loadBackendEnv,
   validateBackendStartupEnv,
 } from "./config/env.js";
 
-// Load local gitignored .env files safely if present (works when run via npm workspace too)
+// Load local gitignored .env files (and optional Render secret file) safely without overwriting process.env
 function loadLocalEnvFiles() {
   const candidates = [
     path.resolve(process.cwd(), ".env"),
     path.resolve(process.cwd(), "../../.env"),
+    ...(process.env.RENDER ? ["/etc/secrets/.env"] : []),
   ];
   for (const envPath of candidates) {
     if (fs.existsSync(envPath) && typeof process.loadEnvFile === "function") {
@@ -27,6 +29,10 @@ function loadLocalEnvFiles() {
 loadLocalEnvFiles();
 
 const env = loadBackendEnv();
+const adminKeyDiag = getAdminApiKeyDiagnostics(env);
+console.log(
+  `[portfolio-backend/config] Startup env check | production=${adminKeyDiag.productionMode} | PORTFOLIO_ADMIN_API_KEY_exists=${adminKeyDiag.exists} | PORTFOLIO_ADMIN_API_KEY_nonEmpty=${adminKeyDiag.nonEmpty}`,
+);
 const envCheck = validateBackendStartupEnv(env);
 if (!envCheck.valid) {
   for (const errMsg of envCheck.errors) {

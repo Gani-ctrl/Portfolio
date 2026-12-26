@@ -31,18 +31,57 @@ function normalizeUrl(raw: string | undefined): string | null {
   return trimmed;
 }
 
+const KNOWN_PLACEHOLDER_SECRETS = new Set([
+  "your_supabase_anon_key",
+  "your_supabase_service_role_key",
+  "your_resend_api_key",
+  "replace-with-strong-random-admin-token",
+  "your-secret-here",
+]);
+
+function isPlaceholderSecret(trimmed: string): boolean {
+  return KNOWN_PLACEHOLDER_SECRETS.has(trimmed.toLowerCase());
+}
+
 function normalizeSecret(raw: string | undefined): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
-  if (
-    !trimmed ||
-    trimmed.startsWith("your_") ||
-    trimmed.startsWith("your-") ||
-    trimmed.includes("replace-with-")
-  ) {
+  if (!trimmed || isPlaceholderSecret(trimmed)) {
     return null;
   }
   return trimmed;
+}
+
+export interface AdminApiKeyDiagnostics {
+  exists: boolean;
+  nonEmpty: boolean;
+  productionMode: boolean;
+  rejectedPlaceholder: boolean;
+  whitespaceKeyDetected: boolean;
+}
+
+export function getAdminApiKeyDiagnostics(
+  env: BackendEnv,
+  rawEnv: NodeJS.ProcessEnv = process.env,
+): AdminApiKeyDiagnostics {
+  const hasPrimary = Object.prototype.hasOwnProperty.call(
+    rawEnv,
+    "PORTFOLIO_ADMIN_API_KEY",
+  );
+  const rawPrimary = rawEnv.PORTFOLIO_ADMIN_API_KEY;
+  const primaryTrimmed = typeof rawPrimary === "string" ? rawPrimary.trim() : "";
+
+  const whitespaceKeyDetected = Object.keys(rawEnv).some(
+    (k) => k !== "PORTFOLIO_ADMIN_API_KEY" && k.trim() === "PORTFOLIO_ADMIN_API_KEY",
+  );
+
+  return {
+    exists: hasPrimary,
+    nonEmpty: primaryTrimmed.length > 0,
+    productionMode: env.nodeEnv === "production",
+    rejectedPlaceholder: primaryTrimmed.length > 0 && isPlaceholderSecret(primaryTrimmed),
+    whitespaceKeyDetected,
+  };
 }
 
 export function loadBackendEnv(): BackendEnv {
@@ -113,9 +152,9 @@ export function loadBackendEnv(): BackendEnv {
     ),
     supabaseServiceRoleKey: normalizeSecret(process.env.SUPABASE_SERVICE_ROLE_KEY),
     allowDevLocalFallback,
-    adminApiKey: normalizeSecret(
-      process.env.PORTFOLIO_ADMIN_API_KEY ?? process.env.ADMIN_API_TOKEN,
-    ),
+    adminApiKey:
+      normalizeSecret(process.env.PORTFOLIO_ADMIN_API_KEY) ??
+      normalizeSecret(process.env.ADMIN_API_TOKEN),
     adminUsername: normalizeSecret(process.env.ADMIN_USERNAME),
     adminPassword: normalizeSecret(process.env.ADMIN_PASSWORD),
     adminPasswordHash:
@@ -208,10 +247,21 @@ export function validateBackendStartupEnv(env: BackendEnv): EnvValidationResult 
   }
 
   if (!env.adminApiKey) {
-    const msg =
-      "PORTFOLIO_ADMIN_API_KEY is required in production for protected admin inbox and storage operations.";
+    const diag = getAdminApiKeyDiagnostics(env);
     if (isProd) {
-      errors.push(msg);
+      if (diag.rejectedPlaceholder) {
+        errors.push(
+          "PORTFOLIO_ADMIN_API_KEY cannot use a template placeholder value in production.",
+        );
+      } else if (diag.whitespaceKeyDetected) {
+        errors.push(
+          "PORTFOLIO_ADMIN_API_KEY is required in production (detected extra whitespace around environment variable name).",
+        );
+      } else {
+        errors.push(
+          "PORTFOLIO_ADMIN_API_KEY is required in production for protected admin inbox and storage operations.",
+        );
+      }
     } else {
       warnings.push(
         "PORTFOLIO_ADMIN_API_KEY is missing — admin API-key header auth is disabled.",
