@@ -8,8 +8,8 @@ This guide covers everything needed to take the portfolio from local verificatio
 
 | Component | Recommended Host | Why | Initial Assigned URL Example |
 | :--- | :--- | :--- | :--- |
-| **Frontend (`apps/frontend`)** | **Vercel** or **Cloudflare Pages** | Native Vite static edge CDN + SPA fallback (`vercel.json`, `public/_redirects`) | `https://ganesh-portfolio.vercel.app` |
-| **Backend (`apps/backend`)** | **Render** (via `render.yaml`) or Railway/Fly.io | Persistent Node.js Web Service supporting graceful shutdown, rate limiting, and backend secrets | `https://ganesh-portfolio-api.onrender.com` |
+| **Frontend (`apps/frontend`)** | **Vercel** or **Cloudflare Pages** | Native Vite static edge CDN + SPA fallback (`vercel.json`, `public/_redirects`) | `https://<your-vercel-domain>.vercel.app` |
+| **Backend (`apps/backend`)** | **Render** (`apps/backend`) | Persistent Node.js Web Service supporting graceful shutdown, rate limiting, and backend secrets | `https://portfolio-y29l.onrender.com` |
 | **Database & Storage** | **Supabase** (`Portfolio UI`) | Already provisioned with 12 tables, RLS, and 5 storage buckets | `https://kfkqwxbvbmklsojxljhu.supabase.co` |
 | **Email Notification** | **Resend** | Official transactional HTTP API for delivering contact form emails to `tirumalaganeshd@gmail.com` | `https://api.resend.com/emails` |
 
@@ -99,7 +99,7 @@ The root repository includes [`render.yaml`](../render.yaml):
    - `EMAIL_FROM=<verified sender e.g. Ganesh Portfolio <contact@yourdomain.com>>`
    - `CONTACT_EMAIL=tirumalaganeshd@gmail.com`
    - `CORS_ORIGINS=https://<your-assigned-frontend-domain>.vercel.app`
-4. Verify your deployed backend responds cleanly at `https://<your-backend-service>.onrender.com/api/v1/health`.
+4. Verify your deployed backend responds cleanly at `https://portfolio-y29l.onrender.com/api/v1/health`.
 
 ---
 
@@ -114,10 +114,7 @@ The repository uses a single authoritative root [`vercel.json`](../vercel.json) 
    - **Build Command**: `npm run build:frontend`
    - **Output Directory**: `apps/frontend/dist`
 3. Set Frontend Environment Variables in Vercel:
-   - `VITE_ENABLE_API=true`
-   - `VITE_API_BASE_URL=https://<your-backend-service>.onrender.com`
-   - `VITE_SUPABASE_URL=https://kfkqwxbvbmklsojxljhu.supabase.co`
-   - `VITE_SUPABASE_ANON_KEY=<your Supabase publishable/anon key>`
+   - `VITE_API_BASE_URL=https://portfolio-y29l.onrender.com`
 4. Deploy over HTTPS and copy your assigned `*.vercel.app` domain back into Render's `CORS_ORIGINS` (comma-separated, no trailing slash).
 5. Note on cross-origin cookies: the backend sets `HttpOnly; Secure; SameSite=None` cookies behind Render's TLS proxy (`trust proxy: 1`). For Safari/strict third-party-cookie browsers, prefer either configuring a custom subdomain pair (`yourdomain.com` + `api.yourdomain.com`) so cookies become same-site, or proxying `/api/*` under the same domain.
 

@@ -16,14 +16,7 @@ import type {
   TechCategoryDto,
   TechItemDto,
 } from "@portfolio/shared-types";
-
-const rawApiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
-const apiBaseUrl = rawApiBase.trim().replace(/\/+$/, "");
-
-function apiUrl(path: string): string {
-  const normalized = path.startsWith("/") ? path : `/${path}`;
-  return apiBaseUrl ? `${apiBaseUrl}${normalized}` : normalized;
-}
+import { buildApiUrl as apiUrl } from "@/services/apiBase";
 
 let memoryCsrfToken: string | null = null;
 

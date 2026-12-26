@@ -14,6 +14,7 @@ import type {
 } from "@portfolio/shared-types";
 import { validateContactSubmission } from "@portfolio/validation";
 import { validateContactAttachmentMetadata } from "@/utils/contactAttachments";
+import { buildApiUrl } from "@/services/apiBase";
 import {
   FALLBACK_CERTIFICATES,
   FALLBACK_HERO_CONTENT,
@@ -24,14 +25,6 @@ import {
   FALLBACK_TECH_CATEGORIES,
   PORTFOLIO_EMAIL,
 } from "@/data/portfolioFallback";
-
-const rawApiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
-const apiBaseUrl = rawApiBase.trim().replace(/\/+$/, "");
-
-function buildApiUrl(path: string): string {
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  return apiBaseUrl ? `${apiBaseUrl}${normalizedPath}` : normalizedPath;
-}
 
 export interface PortfolioSnapshot {
   settings: SiteSettingsDto;
@@ -94,7 +87,7 @@ const DEFAULT_SNAPSHOT: PortfolioSnapshot = {
 };
 
 async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(buildApiUrl(path), { signal });
+  const res = await fetch(buildApiUrl(path), { signal, cache: "no-store" });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} on ${path}`);
   }
