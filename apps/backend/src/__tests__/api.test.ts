@@ -1240,5 +1240,229 @@ test("Production API responses disable intermediary caching and trust proxy HTTP
     });
     assert.equal(authRes.status, 200);
     assert.match(authRes.headers.get("cache-control") ?? "", /no-store/i);
+
+    const healthRes = await fetch(`${baseUrl}/api/v1/health`);
+    assert.equal(healthRes.status, 200);
+    const healthJson = (await healthRes.json()) as {
+      ok: boolean;
+      environment: string;
+    };
+    assert.equal(healthJson.ok, true);
+    assert.equal(healthJson.environment, "production");
+
+    const badKeyRes = await fetch(`${baseUrl}/api/v1/admin/overview`, {
+      headers: { "x-admin-api-key": "wrong-admin-key-value" },
+    });
+    assert.equal(badKeyRes.status, 401);
   });
+});
+
+test("Render production env enforces 0.0.0.0 host, dynamic PORT priority, required secrets, and cloud detection", () => {
+  const snapshot = { ...process.env };
+  try {
+    process.env.NODE_ENV = "production";
+    process.env.PORT = "10000";
+    process.env.BACKEND_PORT = "4000";
+    process.env.BACKEND_HOST = "127.0.0.1";
+    process.env.ALLOW_DEV_LOCAL_FALLBACK = "true";
+    delete process.env.PORTFOLIO_ADMIN_API_KEY;
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete process.env.CORS_ORIGINS;
+    delete process.env.CORS_ORIGIN;
+
+    const loaded = loadBackendEnv();
+    assert.equal(loaded.nodeEnv, "production");
+    assert.equal(loaded.host, "0.0.0.0");
+    assert.equal(loaded.port, 10000);
+    assert.equal(loaded.allowDevLocalFallback, false);
+    assert.equal(loaded.corsOrigins.length, 0);
+
+    const missingCheck = validateBackendStartupEnv(loaded);
+    assert.equal(missingCheck.valid, false);
+    assert.ok(missingCheck.errors.some((e) => e.includes("PORTFOLIO_ADMIN_API_KEY")));
+    assert.ok(missingCheck.errors.some((e) => e.includes("SUPABASE_URL")));
+    assert.ok(missingCheck.errors.some((e) => e.includes("SUPABASE_SERVICE_ROLE_KEY")));
+
+    // Missing PORT fails safely in production
+    delete process.env.PORT;
+    delete process.env.BACKEND_PORT;
+    const noPortLoaded = loadBackendEnv();
+    const noPortCheck = validateBackendStartupEnv(noPortLoaded);
+    assert.equal(noPortCheck.valid, false);
+    assert.ok(noPortCheck.errors.some((e) => e.includes("PORT")));
+
+    // Render auto-detection when NODE_ENV is omitted
+    delete process.env.NODE_ENV;
+    process.env.RENDER = "true";
+    process.env.PORT = "10000";
+    process.env.SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_test_value_123456";
+    process.env.PORTFOLIO_ADMIN_API_KEY = "render-admin-api-key-verified";
+    delete process.env.RESEND_API_KEY;
+    delete process.env.EMAIL_FROM;
+
+    const renderLoaded = loadBackendEnv();
+    assert.equal(renderLoaded.nodeEnv, "production");
+    assert.equal(renderLoaded.host, "0.0.0.0");
+    assert.equal(renderLoaded.port, 10000);
+    const renderCheck = validateBackendStartupEnv(renderLoaded);
+    assert.equal(renderCheck.valid, true);
+    assert.ok(renderCheck.warnings.some((w) => w.includes("RESEND_API_KEY")));
+  } finally {
+    for (const key of Object.keys(process.env)) {
+      if (!(key in snapshot)) {
+        delete process.env[key];
+      }
+    }
+    for (const [k, v] of Object.entries(snapshot)) {
+      if (v !== undefined) {
+        process.env[k] = v;
+      }
+    }
+  }
+});
+
+test("Admin role image upload sets public role imageUrl and removes previous unused image only after update succeeds", async () => {
+  const passwordHash = await hashPassword("RoleImg!2026");
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "cms-role-img-test-"));
+  const tempFile = path.join(tempDir, "cms-role-img.json");
+  const env = createTestEnv({
+    allowDevLocalFallback: true,
+    adminUsername: "ganesh_role_img",
+    adminPasswordHash: passwordHash,
+    devDataFile: tempFile,
+  });
+
+  try {
+    await withServer(env, {}, async (baseUrl) => {
+      const loginRes = await fetch(`${baseUrl}/api/v1/admin/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: "ganesh_role_img",
+          password: "RoleImg!2026",
+        }),
+      });
+      const cookie = loginRes.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; ");
+      const { csrfToken } = (await loginRes.json()) as { csrfToken: string };
+      const headers = {
+        "Content-Type": "application/json",
+        Cookie: cookie,
+        "X-CSRF-Token": csrfToken,
+      };
+
+      const pngBytes = Buffer.from([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13,
+      ]);
+
+      const uploadOneForm = new FormData();
+      uploadOneForm.append("bucket", "portfolio-assets");
+      uploadOneForm.append(
+        "file",
+        new Blob([pngBytes], { type: "image/png" }),
+        "role-v1.png",
+      );
+      const up1Res = await fetch(`${baseUrl}/api/v1/admin/storage/upload`, {
+        method: "POST",
+        headers: { Cookie: cookie, "X-CSRF-Token": csrfToken },
+        body: uploadOneForm,
+      });
+      assert.equal(up1Res.status, 201);
+      const up1Json = (await up1Res.json()) as { publicUrl: string };
+
+      const saveV1Res = await fetch(`${baseUrl}/api/v1/admin/roles/ui-ux-developer`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({
+          id: "ui-ux-developer",
+          title: "UI/UX Developer",
+          shortTitle: "UI/UX Developer",
+          icon: "palette",
+          imageUrl: up1Json.publicUrl,
+          overview: "Designing user-centered interfaces backed by modular design systems.",
+          isPublished: true,
+          displayOrder: 1,
+          skills: ["Figma", "Design Systems"],
+          assignedTechnologyIds: ["figma"],
+          assignedProjectIds: [],
+          assignedCertificateIds: [],
+          externalLinks: [],
+        }),
+      });
+      assert.equal(saveV1Res.status, 200);
+
+      // Failed validation update MUST NOT delete image v1
+      const badSaveRes = await fetch(`${baseUrl}/api/v1/admin/roles/ui-ux-developer`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({
+          id: "ui-ux-developer",
+          title: "U",
+          shortTitle: "U",
+          icon: "palette",
+          imageUrl: "",
+          overview: "short",
+        }),
+      });
+      assert.equal(badSaveRes.status, 400);
+      const v1StillLive = await fetch(`${baseUrl}${up1Json.publicUrl}`);
+      assert.equal(v1StillLive.status, 200);
+
+      // Upload image v2 and save -> v2 serves cleanly and old unused v1 is deleted
+      const uploadTwoForm = new FormData();
+      uploadTwoForm.append("bucket", "portfolio-assets");
+      uploadTwoForm.append(
+        "file",
+        new Blob([pngBytes], { type: "image/png" }),
+        "role-v2.png",
+      );
+      const up2Res = await fetch(`${baseUrl}/api/v1/admin/storage/upload`, {
+        method: "POST",
+        headers: { Cookie: cookie, "X-CSRF-Token": csrfToken },
+        body: uploadTwoForm,
+      });
+      assert.equal(up2Res.status, 201);
+      const up2Json = (await up2Res.json()) as { publicUrl: string };
+
+      const saveV2Res = await fetch(`${baseUrl}/api/v1/admin/roles/ui-ux-developer`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({
+          id: "ui-ux-developer",
+          title: "UI/UX Developer",
+          shortTitle: "UI/UX Developer",
+          icon: "palette",
+          imageUrl: up2Json.publicUrl,
+          overview: "Designing user-centered interfaces backed by modular design systems.",
+          isPublished: true,
+          displayOrder: 1,
+          skills: ["Figma", "Design Systems"],
+          assignedTechnologyIds: ["figma"],
+          assignedProjectIds: [],
+          assignedCertificateIds: [],
+          externalLinks: [],
+        }),
+      });
+      assert.equal(saveV2Res.status, 200);
+
+      const pubRolesRes = await fetch(`${baseUrl}/api/v1/roles`);
+      const pubRolesJson = (await pubRolesRes.json()) as {
+        roles: Array<{ id: string; imageUrl?: string | null }>;
+      };
+      const uiuxRole = pubRolesJson.roles.find((r) => r.id === "ui-ux-developer");
+      assert.equal(uiuxRole?.imageUrl, up2Json.publicUrl);
+
+      const v2Live = await fetch(`${baseUrl}${up2Json.publicUrl}`);
+      assert.equal(v2Live.status, 200);
+      const v1Deleted = await fetch(`${baseUrl}${up1Json.publicUrl}`);
+      assert.equal(v1Deleted.status, 404);
+    });
+  } finally {
+    resetDevCmsStore(env);
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
 });

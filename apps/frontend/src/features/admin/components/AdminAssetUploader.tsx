@@ -116,7 +116,7 @@ export function AdminAssetUploader({
           <img
             src={value}
             alt="Uploaded asset preview"
-            className="h-12 w-16 rounded-lg object-cover bg-[var(--bg-deep-navy)]"
+            className="h-12 w-16 rounded-lg bg-[var(--bg-deep-navy)] object-contain"
           />
           <span className="min-w-0 flex-1 truncate font-mono-code text-[11px] text-[var(--text-secondary)]">
             {value}

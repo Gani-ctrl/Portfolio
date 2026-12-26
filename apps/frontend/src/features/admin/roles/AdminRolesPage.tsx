@@ -30,6 +30,7 @@ import {
   removeAdminRole,
   saveAdminRole,
 } from "@/services/adminApi";
+import { AdminAssetUploader } from "../components/AdminAssetUploader";
 import { AdminConfirmModal } from "../components/AdminConfirmModal";
 
 interface AdminRolesPageProps {
@@ -72,6 +73,7 @@ export function AdminRolesPage({ onPortfolioChanged }: AdminRolesPageProps) {
   const [shortTitle, setShortTitle] = useState("");
   const [tagline, setTagline] = useState("");
   const [icon, setIcon] = useState<RoleDto["icon"]>("code");
+  const [imageUrl, setImageUrl] = useState("");
   const [overview, setOverview] = useState("");
   const [isPublished, setIsPublished] = useState(true);
   const [displayOrder, setDisplayOrder] = useState(1);
@@ -119,6 +121,7 @@ export function AdminRolesPage({ onPortfolioChanged }: AdminRolesPageProps) {
     setShortTitle("");
     setTagline("");
     setIcon("code");
+    setImageUrl("");
     setOverview("");
     setIsPublished(true);
     setDisplayOrder(roles.length + 1);
@@ -138,6 +141,7 @@ export function AdminRolesPage({ onPortfolioChanged }: AdminRolesPageProps) {
     setShortTitle(role.shortTitle);
     setTagline(role.tagline ?? "");
     setIcon(role.icon);
+    setImageUrl(role.imageUrl ?? "");
     setOverview(role.overview);
     setIsPublished(role.isPublished !== false);
     setDisplayOrder(role.displayOrder ?? 1);
@@ -172,6 +176,7 @@ export function AdminRolesPage({ onPortfolioChanged }: AdminRolesPageProps) {
           shortTitle: (shortTitle || title).trim(),
           tagline: tagline.trim(),
           icon,
+          imageUrl: imageUrl.trim() || null,
           overview: overview.trim(),
           isPublished,
           displayOrder: Number(displayOrder) || 0,
@@ -205,6 +210,7 @@ export function AdminRolesPage({ onPortfolioChanged }: AdminRolesPageProps) {
           shortTitle: role.shortTitle,
           tagline: role.tagline ?? "",
           icon: role.icon,
+          imageUrl: role.imageUrl ?? null,
           overview: role.overview,
           isPublished: role.isPublished === false,
           displayOrder: role.displayOrder ?? 1,
@@ -240,6 +246,7 @@ export function AdminRolesPage({ onPortfolioChanged }: AdminRolesPageProps) {
             shortTitle: current.shortTitle,
             tagline: current.tagline ?? "",
             icon: current.icon,
+            imageUrl: current.imageUrl ?? null,
             overview: current.overview,
             isPublished: current.isPublished !== false,
             displayOrder: targetIdx + 1,
@@ -258,6 +265,7 @@ export function AdminRolesPage({ onPortfolioChanged }: AdminRolesPageProps) {
             shortTitle: swapWith.shortTitle,
             tagline: swapWith.tagline ?? "",
             icon: swapWith.icon,
+            imageUrl: swapWith.imageUrl ?? null,
             overview: swapWith.overview,
             isPublished: swapWith.isPublished !== false,
             displayOrder: index + 1,
@@ -364,7 +372,15 @@ export function AdminRolesPage({ onPortfolioChanged }: AdminRolesPageProps) {
                 className="surface-card flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4 sm:px-5"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-4">
-                  <Icon className="h-6 w-6 shrink-0 text-[var(--accent-gold)]" />
+                  {role.imageUrl ? (
+                    <img
+                      src={role.imageUrl}
+                      alt={`${role.title} preview`}
+                      className="h-10 w-14 shrink-0 object-contain"
+                    />
+                  ) : (
+                    <Icon className="h-6 w-6 shrink-0 text-[var(--accent-gold)]" />
+                  )}
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-bold text-[var(--text-primary)]">
@@ -544,6 +560,18 @@ export function AdminRolesPage({ onPortfolioChanged }: AdminRolesPageProps) {
                   />
                 </div>
               </div>
+
+              <AdminAssetUploader
+                label="Role Illustration Image"
+                bucket="portfolio-assets"
+                accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
+                hint="Transparent PNG or WebP recommended (Max 8 MiB) — previous image removed after save"
+                value={imageUrl}
+                onUploaded={(res) => {
+                  if (res.publicUrl) setImageUrl(res.publicUrl);
+                }}
+                onClear={() => setImageUrl("")}
+              />
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">

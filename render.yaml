@@ -5,8 +5,8 @@ services:
     name: ganesh-portfolio-api
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run build:backend
-    startCommand: node apps/backend/dist/main.js
+    buildCommand: npm ci --include=dev && npm run build:backend
+    startCommand: npm --workspace=@portfolio/backend start
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV

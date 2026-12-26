@@ -85,8 +85,8 @@ The root repository includes [`render.yaml`](../render.yaml):
 
 1. Push your repository to GitHub (make sure `.env` stays gitignored!).
 2. In Render Dashboard -> **New -> Blueprint** -> connect your repo (`render.yaml` auto-configures):
-   - **Build Command**: `npm ci && npm run build:backend`
-   - **Start Command**: `node apps/backend/dist/main.js`
+   - **Build Command**: `npm ci --include=dev && npm run build:backend`
+   - **Start Command**: `npm --workspace=@portfolio/backend start`
    - **Health Check Path**: `/api/v1/health`
 3. Set these **secret** environment variables in Render (`sync: false` in `render.yaml`):
    - `SUPABASE_URL=https://kfkqwxbvbmklsojxljhu.supabase.co`
@@ -105,10 +105,10 @@ The root repository includes [`render.yaml`](../render.yaml):
 
 ## 5. Deploying the Frontend (Vercel or Cloudflare Pages)
 
-The workspace includes both a root [`vercel.json`](../vercel.json) (for repo-root Vercel imports) and [`apps/frontend/vercel.json`](../apps/frontend/vercel.json) + [`apps/frontend/public/_redirects`](../apps/frontend/public/_redirects) for SPA routing fallback, non-immutable PDF headers, and immutable hashing on `/assets/*.js|css`.
+The repository uses a single authoritative root [`vercel.json`](../vercel.json) for Vercel deployments (and [`apps/frontend/public/_redirects`](../apps/frontend/public/_redirects) for Cloudflare/static SPA hosting) with SPA routing fallback, non-immutable PDF headers, and immutable hashing on `/assets/*.js|css`.
 
 ### Option A: Vercel
-1. Create a new Vercel project connected to your repository (Root Directory `.` uses root `vercel.json` automatically).
+1. Create a new Vercel project connected to your repository and keep **Root Directory** set to `.` (repository root).
 2. Because this is an npm monorepo where `@portfolio/frontend` imports `@portfolio/shared-types` and `@portfolio/validation`, [`vercel.json`](../vercel.json) configures:
    - **Install Command**: `npm ci`
    - **Build Command**: `npm run build:frontend`
@@ -146,4 +146,4 @@ When you obtain a custom domain (without assuming one today):
 | Contact form returns `502` on submit | Resend rejected sender domain (`403`) or temporary network outage | Check backend logs `[contact/resend]` or `contact_messages.email_error` via admin `GET /api/contact` |
 | Browser shows CORS error calling `/api/...` | Deployed frontend URL missing from `CORS_ORIGINS` | Add exact HTTPS origin (no trailing slash) to backend `CORS_ORIGINS` |
 | Contact writes work only in memory (`persisted: "memory-dev"`) | `SUPABASE_SERVICE_ROLE_KEY` unset | Add server-only `SUPABASE_SERVICE_ROLE_KEY` to backend environment |
-| `404` on browser refresh in production | Missing SPA fallback rule | Confirm `apps/frontend/vercel.json` (Vercel) or `_redirects` (Cloudflare/Netlify) is deployed |
+| `404` on browser refresh in production | Missing SPA fallback rule | Confirm root [`vercel.json`](../vercel.json) (Vercel) or `_redirects` (Cloudflare/Netlify) is deployed |

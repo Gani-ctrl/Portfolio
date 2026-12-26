@@ -1,10 +1,12 @@
 import type { RoleDto, RoleExternalLink } from "@portfolio/shared-types";
 import { roleUpsertSchema } from "@portfolio/validation";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BackendEnv } from "../../config/env.js";
 import {
   assertSupabaseWriteOk,
   requireSupabaseAdminClient,
 } from "../../database/supabaseAdmin.js";
+import { resolvePublicAssetUrl } from "../../common/storageUrl.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import { recordAdminActivity } from "../../services/activityLog.service.js";
 import {
@@ -12,6 +14,85 @@ import {
   markDevCatalogMutated,
   persistDevCmsStore,
 } from "../../services/devCmsStore.js";
+import {
+  deleteStoredDevObject,
+  extractManagedStorageObjectPath,
+} from "../storage/storage.service.js";
+
+async function cleanupUnusedSupabaseRoleImage(
+  env: BackendEnv,
+  supabase: SupabaseClient,
+  bucket: string | null | undefined,
+  rawPreviousPath: string | null | undefined,
+  rawNextPath?: string | null | undefined,
+): Promise<void> {
+  const prevBucket = bucket || "portfolio-assets";
+  const prevPath = extractManagedStorageObjectPath(
+    env,
+    "portfolio-assets",
+    rawPreviousPath,
+  );
+  const nextPath = extractManagedStorageObjectPath(
+    env,
+    "portfolio-assets",
+    rawNextPath,
+  );
+  if (!prevPath || prevPath === nextPath) return;
+
+  const [{ count: roleRefs }, { count: techRefs }, { count: siteRefs }] =
+    await Promise.all([
+      supabase
+        .from("roles")
+        .select("id", { count: "exact", head: true })
+        .eq("image_storage_path", prevPath),
+      supabase
+        .from("technologies")
+        .select("id", { count: "exact", head: true })
+        .eq("logo_storage_path", prevPath),
+      supabase
+        .from("site_settings")
+        .select("id", { count: "exact", head: true })
+        .eq("og_image_path", prevPath),
+    ]);
+
+  if ((roleRefs ?? 0) === 0 && (techRefs ?? 0) === 0 && (siteRefs ?? 0) === 0) {
+    const { error: rmErr } = await supabase.storage
+      .from(prevBucket)
+      .remove([prevPath]);
+    if (rmErr && env.nodeEnv !== "test") {
+      console.warn(
+        `[portfolio-backend/roles] Could not remove replaced image "${prevBucket}/${prevPath}": ${rmErr.message}`,
+      );
+    }
+  }
+}
+
+function cleanupUnusedDevRoleImage(
+  env: BackendEnv,
+  rawPreviousUrl: string | null | undefined,
+  rawNextUrl?: string | null | undefined,
+): void {
+  const prevPath = extractManagedStorageObjectPath(
+    env,
+    "portfolio-assets",
+    rawPreviousUrl,
+  );
+  const nextPath = extractManagedStorageObjectPath(
+    env,
+    "portfolio-assets",
+    rawNextUrl,
+  );
+  if (!prevPath || prevPath === nextPath) return;
+  const store = getDevCmsStore(env);
+  const stillUsed = store.roles.some(
+    (r) =>
+      extractManagedStorageObjectPath(env, "portfolio-assets", r.imageUrl) ===
+      prevPath,
+  );
+  if (!stillUsed) {
+    deleteStoredDevObject(env, "portfolio-assets", prevPath);
+  }
+}
 
 const ICON_TO_ILLUSTRATION: Record<RoleDto["icon"], string> = {
   palette: "ui-ux",
@@ -49,7 +130,7 @@ export async function listAdminRoles(env: BackendEnv): Promise<{
   const { data, error } = await supabase
     .from("roles")
     .select(
-      "slug,title,short_title,tagline,description,illustration_key,tools_config,external_links,is_published,display_order,role_skills(skill_name,display_order),role_projects(display_order,projects(slug)),role_certificates(display_order,certificates(slug)),technology_roles(display_order,technologies(slug,name,icon_key))",
+      "slug,title,short_title,tagline,description,illustration_key,image_storage_bucket,image_storage_path,tools_config,external_links,is_published,display_order,role_skills(skill_name,display_order),role_projects(display_order,projects(slug)),role_certificates(display_order,certificates(slug)),technology_roles(display_order,technologies(slug,name,icon_key))",
     )
     .order("display_order", { ascending: true });
 
@@ -110,6 +191,11 @@ export async function listAdminRoles(env: BackendEnv): Promise<{
       shortTitle: row.short_title,
       tagline: row.tagline ?? "",
       icon: ILLUSTRATION_TO_ICON[row.illustration_key] ?? "code",
+      imageUrl: resolvePublicAssetUrl(
+        env.supabaseUrl,
+        row.image_storage_bucket || "portfolio-assets",
+        row.image_storage_path,
+      ),
       overview: row.description,
       isPublished: row.is_published !== false,
       displayOrder: row.display_order ?? 0,
@@ -166,12 +252,19 @@ export async function upsertAdminRole(
       ...(t.logoUrl ? { logoUrl: t.logoUrl } : {}),
     }));
 
+    const existingIdx = store.roles.findIndex((r) => r.id === lookupSlug);
+    const previousDevImage = existingIdx >= 0 ? store.roles[existingIdx]?.imageUrl : null;
+
     const dto: RoleDto = {
       id: input.id,
       title: input.title,
       shortTitle: input.shortTitle,
       tagline: input.tagline || `${input.title} expertise & selected deliverables.`,
       icon: input.icon,
+      imageUrl:
+        input.imageUrl !== undefined
+          ? input.imageUrl || null
+          : (previousDevImage ?? null),
       overview: input.overview,
       isPublished: input.isPublished,
       displayOrder: input.displayOrder,
@@ -185,7 +278,6 @@ export async function upsertAdminRole(
       assignedTechnologyIds: input.assignedTechnologyIds,
     };
 
-    const existingIdx = store.roles.findIndex((r) => r.id === lookupSlug);
     if (existingIdx >= 0) {
       store.roles[existingIdx] = dto;
     } else {
@@ -214,6 +306,7 @@ export async function upsertAdminRole(
 
     markDevCatalogMutated(env);
     persistDevCmsStore(env);
+    cleanupUnusedDevRoleImage(env, previousDevImage, dto.imageUrl);
     await recordAdminActivity(env, {
       actorUsername,
       action: existingIdx >= 0 ? "update_role" : "create_role",
@@ -246,9 +339,15 @@ export async function upsertAdminRole(
 
   const { data: existingRole } = await supabase
     .from("roles")
-    .select("id")
+    .select("id,image_storage_bucket,image_storage_path")
     .eq("slug", lookupSlug)
     .maybeSingle();
+
+  const incomingNormalizedPath =
+    input.imageUrl !== undefined
+      ? extractManagedStorageObjectPath(env, "portfolio-assets", input.imageUrl) ??
+        (input.imageUrl?.trim() || null)
+      : (existingRole?.image_storage_path ?? null);
 
   let roleUuid: string;
   if (existingRole) {
@@ -261,6 +360,8 @@ export async function upsertAdminRole(
         tagline: input.tagline || `${input.title} expertise and selected work.`,
         description: input.overview,
         illustration_key: ICON_TO_ILLUSTRATION[input.icon],
+        image_storage_bucket: "portfolio-assets",
+        image_storage_path: incomingNormalizedPath,
         tools_config: toolsConfig,
         external_links: input.externalLinks,
         is_published: input.isPublished,
@@ -281,6 +382,8 @@ export async function upsertAdminRole(
         tagline: input.tagline || `${input.title} expertise and selected work.`,
         description: input.overview,
         illustration_key: ICON_TO_ILLUSTRATION[input.icon],
+        image_storage_bucket: "portfolio-assets",
+        image_storage_path: incomingNormalizedPath,
         tools_config: toolsConfig,
         external_links: input.externalLinks,
         is_published: input.isPublished,
@@ -383,6 +486,14 @@ export async function upsertAdminRole(
     }
   }
 
+  await cleanupUnusedSupabaseRoleImage(
+    env,
+    supabase,
+    existingRole?.image_storage_bucket,
+    existingRole?.image_storage_path,
+    incomingNormalizedPath,
+  );
+
   await recordAdminActivity(env, {
     actorUsername,
     action: existingRole ? "update_role" : "create_role",
@@ -430,6 +541,7 @@ export async function deleteAdminRole(
 
     markDevCatalogMutated(env);
     persistDevCmsStore(env);
+    cleanupUnusedDevRoleImage(env, removed.imageUrl);
     await recordAdminActivity(env, {
       actorUsername,
       action: "delete_role",
@@ -446,12 +558,19 @@ export async function deleteAdminRole(
     .from("roles")
     .delete()
     .eq("slug", slug)
-    .select("title")
+    .select("title,image_storage_bucket,image_storage_path")
     .maybeSingle();
 
   if (error || !data) {
     throw new HttpError(404, `Role "${slug}" could not be deleted or was not found.`);
   }
+
+  await cleanupUnusedSupabaseRoleImage(
+    env,
+    supabase,
+    data.image_storage_bucket,
+    data.image_storage_path,
+  );
 
   await recordAdminActivity(env, {
     actorUsername,

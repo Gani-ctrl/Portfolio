@@ -38,13 +38,28 @@ for (const warnMsg of envCheck.warnings) {
   console.warn(`[portfolio-backend/config] WARN: ${warnMsg}`);
 }
 
-await ensureInitialAdminFromEnv(env);
+await Promise.race([
+  ensureInitialAdminFromEnv(env).catch((err: unknown) => {
+    console.warn(
+      `[portfolio-backend/auth] Startup admin sync skipped: ${err instanceof Error ? err.message : "unknown"}`,
+    );
+  }),
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      console.warn(
+        "[portfolio-backend/auth] Startup admin sync timed out; continuing server startup.",
+      );
+      resolve();
+    }, 3500);
+    timer.unref();
+  }),
+]);
 
 const app = createApp(env);
 
 const server = app.listen(env.port, env.host, () => {
   console.log(
-    `[portfolio-backend] listening on http://${env.host === "0.0.0.0" ? "127.0.0.1" : env.host}:${env.port} (${env.nodeEnv}) | origins=${env.corsOrigins.length}`,
+    `[portfolio-backend] Server started | Environment: ${env.nodeEnv} | Host: ${env.host} | PORT: ${env.port} | fallback=${env.allowDevLocalFallback} | corsOrigins=${env.corsOrigins.length}`,
   );
 });
 

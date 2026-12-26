@@ -46,16 +46,38 @@ function normalizeSecret(raw: string | undefined): string | null {
 }
 
 export function loadBackendEnv(): BackendEnv {
-  const port = Number.parseInt(
-    process.env.BACKEND_PORT ?? process.env.PORT ?? "4000",
-    10,
-  );
+  const explicitNodeEnv = process.env.NODE_ENV?.trim();
+  const isProdFlag = process.argv.includes("--production");
+  const isCloudRuntime =
+    process.env.RENDER === "true" ||
+    Boolean(
+      process.env.RENDER_SERVICE_ID ||
+        process.env.RENDER_EXTERNAL_URL ||
+        process.env.RAILWAY_ENVIRONMENT ||
+        process.env.FLY_APP_NAME,
+    );
+
+  const nodeEnv =
+    explicitNodeEnv && explicitNodeEnv !== "development"
+      ? explicitNodeEnv
+      : isProdFlag || isCloudRuntime
+        ? "production"
+        : explicitNodeEnv || "development";
+
+  const rawPort = process.env.PORT?.trim() || process.env.BACKEND_PORT?.trim() || "";
+  const port = rawPort
+    ? Number.parseInt(rawPort, 10)
+    : nodeEnv === "production"
+      ? Number.NaN
+      : 4000;
+
+  const defaultDevOrigins =
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:4173,http://127.0.0.1:4173";
   const rawOrigins =
     process.env.CORS_ORIGINS ??
     process.env.CORS_ORIGIN ??
-    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:4173,http://127.0.0.1:4173";
+    (nodeEnv === "production" ? "" : defaultDevOrigins);
 
-  const nodeEnv = process.env.NODE_ENV ?? "development";
   const rawFallbackFlag =
     process.env.ALLOW_DEV_LOCAL_FALLBACK?.trim().toLowerCase() ?? "";
   const allowDevLocalFallback =
@@ -64,13 +86,21 @@ export function loadBackendEnv(): BackendEnv {
       rawFallbackFlag === "1" ||
       rawFallbackFlag === "yes");
 
+  const requestedHost =
+    process.env.BACKEND_HOST?.trim() || process.env.HOST?.trim() || "";
+  const host =
+    nodeEnv === "production"
+      ? requestedHost &&
+        requestedHost !== "127.0.0.1" &&
+        requestedHost !== "localhost"
+        ? requestedHost
+        : "0.0.0.0"
+      : requestedHost || "0.0.0.0";
+
   return {
     nodeEnv,
-    host:
-      process.env.BACKEND_HOST?.trim() ||
-      process.env.HOST?.trim() ||
-      "0.0.0.0",
-    port: Number.isFinite(port) && port > 0 ? port : 4000,
+    host,
+    port,
     corsOrigins: rawOrigins
       .split(",")
       .map((item) => item.trim())
@@ -112,13 +142,18 @@ export interface EnvValidationResult {
 export function validateBackendStartupEnv(env: BackendEnv): EnvValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
+  const isProd = env.nodeEnv === "production";
 
-  const rawPort = process.env.BACKEND_PORT ?? process.env.PORT;
-  if (rawPort !== undefined && rawPort.trim() !== "") {
+  const rawPort = process.env.PORT?.trim() || process.env.BACKEND_PORT?.trim();
+  if (rawPort !== undefined && rawPort !== "") {
     const parsedPort = Number.parseInt(rawPort, 10);
     if (!Number.isFinite(parsedPort) || parsedPort <= 0 || parsedPort > 65535) {
       errors.push(`Invalid PORT/BACKEND_PORT value "${rawPort}". Expected integer 1..65535.`);
     }
+  } else if (isProd && (!Number.isFinite(env.port) || env.port <= 0 || env.port > 65535)) {
+    errors.push(
+      "PORT environment variable is required in production (fallback port 4000 is reserved for local development).",
+    );
   }
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.contactEmail)) {
@@ -134,14 +169,26 @@ export function validateBackendStartupEnv(env: BackendEnv): EnvValidationResult 
     } catch {
       errors.push("SUPABASE_URL is not a valid URL.");
     }
+  } else if (isProd) {
+    errors.push("SUPABASE_URL is required in production.");
   } else {
     warnings.push(
       "SUPABASE_URL is not configured — public read endpoints will serve verified fallback catalog data.",
     );
   }
 
+  if (isProd) {
+    const requestedHost =
+      process.env.BACKEND_HOST?.trim() || process.env.HOST?.trim();
+    if (requestedHost === "127.0.0.1" || requestedHost === "localhost") {
+      warnings.push(
+        `Loopback host "${requestedHost}" is overridden to "0.0.0.0" in production so the service accepts external traffic.`,
+      );
+    }
+  }
+
   if (
-    env.nodeEnv === "production" &&
+    isProd &&
     process.env.ALLOW_DEV_LOCAL_FALLBACK?.trim().toLowerCase() === "true"
   ) {
     warnings.push(
@@ -150,17 +197,26 @@ export function validateBackendStartupEnv(env: BackendEnv): EnvValidationResult 
   }
 
   if (!env.supabaseServiceRoleKey) {
-    warnings.push(
-      env.allowDevLocalFallback
-        ? "SUPABASE_SERVICE_ROLE_KEY is missing — ALLOW_DEV_LOCAL_FALLBACK=true is active (dev JSON/local uploads only, NOT persisted to Supabase)."
-        : "SUPABASE_SERVICE_ROLE_KEY is missing — Admin CMS writes and storage uploads will reject with HTTP 503 until service-role credentials are set.",
-    );
+    const msg = env.allowDevLocalFallback
+      ? "SUPABASE_SERVICE_ROLE_KEY is missing — ALLOW_DEV_LOCAL_FALLBACK=true is active (dev JSON/local uploads only, NOT persisted to Supabase)."
+      : "SUPABASE_SERVICE_ROLE_KEY is missing — Admin CMS database & storage persistence require service-role credentials.";
+    if (isProd) {
+      errors.push(msg);
+    } else {
+      warnings.push(msg);
+    }
   }
 
   if (!env.adminApiKey) {
-    warnings.push(
-      "PORTFOLIO_ADMIN_API_KEY is missing — admin inbox and storage signed-upload routes will reject requests with 503.",
-    );
+    const msg =
+      "PORTFOLIO_ADMIN_API_KEY is required in production for protected admin inbox and storage operations.";
+    if (isProd) {
+      errors.push(msg);
+    } else {
+      warnings.push(
+        "PORTFOLIO_ADMIN_API_KEY is missing — admin API-key header auth is disabled.",
+      );
+    }
   }
 
   if (!env.adminUsername || (!env.adminPasswordHash && !env.adminPassword)) {
@@ -175,7 +231,7 @@ export function validateBackendStartupEnv(env: BackendEnv): EnvValidationResult 
     );
   }
 
-  if (env.nodeEnv === "production" && env.corsOrigins.length === 0) {
+  if (isProd && env.corsOrigins.length === 0) {
     warnings.push(
       "CORS_ORIGINS is empty in production — browser requests from external origins may be rejected.",
     );

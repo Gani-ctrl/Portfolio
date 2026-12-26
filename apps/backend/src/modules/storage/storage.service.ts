@@ -256,3 +256,57 @@ export function readDevStoredObject(
 
   return { buffer: fs.readFileSync(fullPath), mimeType };
 }
+
+export function extractManagedStorageObjectPath(
+  env: BackendEnv,
+  bucket: StorageBucketId,
+  urlOrPath: string | null | undefined,
+): string | null {
+  if (!urlOrPath) return null;
+  const trimmed = urlOrPath.trim();
+  if (!trimmed) return null;
+
+  if (env.supabaseUrl) {
+    const base = env.supabaseUrl.replace(/\/+$/, "");
+    for (const kind of ["public", "sign"] as const) {
+      const prefix = `${base}/storage/v1/object/${kind}/${bucket}/`;
+      if (trimmed.startsWith(prefix)) {
+        const rel = trimmed.slice(prefix.length).split("?")[0] ?? "";
+        const normalized = decodeURIComponent(rel).replace(/^\/+/, "");
+        return normalized && !normalized.includes("..") ? normalized : null;
+      }
+    }
+  }
+
+  const devPrefix = `/api/v1/storage/dev-object/${bucket}/`;
+  if (trimmed.startsWith(devPrefix)) {
+    const rel = decodeURIComponent(trimmed.slice(devPrefix.length).split("?")[0] ?? "");
+    return rel && !rel.includes("..") ? rel : null;
+  }
+
+  if (trimmed.startsWith("public/") || trimmed.startsWith("private/")) {
+    return trimmed.includes("..") ? null : trimmed;
+  }
+
+  return null;
+}
+
+export function deleteStoredDevObject(
+  env: BackendEnv,
+  bucket: StorageBucketId,
+  objectPath: string | null | undefined,
+): void {
+  if (!objectPath) return;
+  const cleanRel = objectPath.replace(/^\/+/, "");
+  if (!cleanRel || cleanRel.includes("..")) return;
+  const root = getDevUploadRoot(env);
+  const fullPath = path.resolve(root, bucket, cleanRel);
+  if (!fullPath.startsWith(root)) return;
+  try {
+    if (fs.existsSync(fullPath)) {
+      fs.unlinkSync(fullPath);
+    }
+  } catch {
+    // Non-fatal local dev cleanup
+  }
+}

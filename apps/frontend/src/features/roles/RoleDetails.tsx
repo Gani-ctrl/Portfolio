@@ -126,7 +126,12 @@ export function RoleDetails({
               </p>
             </div>
 
-            <RoleIllustration roleId={role.id} icon={role.icon} />
+            <RoleIllustration
+              roleId={role.id}
+              roleTitle={role.title}
+              icon={role.icon}
+              imageUrl={role.imageUrl}
+            />
           </div>
 
           {/* RIGHT COLUMN: Skills & Tools -> Design Links -> Projects Carousel -> Resources -> Certificates */}

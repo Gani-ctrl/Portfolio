@@ -1,11 +1,45 @@
+import { useState } from "react";
 import type { RoleDto, RoleSlug } from "@portfolio/shared-types";
 
 interface RoleIllustrationProps {
   roleId: RoleSlug;
+  roleTitle?: string;
   icon?: RoleDto["icon"];
+  imageUrl?: string | null;
 }
 
-export function RoleIllustration({ roleId, icon }: RoleIllustrationProps) {
+export function RoleIllustration({
+  roleId,
+  roleTitle,
+  icon,
+  imageUrl,
+}: RoleIllustrationProps) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+
+  const normalizedImageUrl = imageUrl?.trim() || null;
+  const shouldRenderUploadedImage =
+    Boolean(normalizedImageUrl) && failedUrl !== normalizedImageUrl;
+
+  if (shouldRenderUploadedImage && normalizedImageUrl) {
+    const isLoaded = loadedUrl === normalizedImageUrl;
+    return (
+      <div className="mt-5 flex w-full items-center justify-center">
+        <img
+          src={normalizedImageUrl}
+          alt={roleTitle ? `${roleTitle} illustration` : "Role illustration"}
+          loading="lazy"
+          decoding="async"
+          onLoad={() => setLoadedUrl(normalizedImageUrl)}
+          onError={() => setFailedUrl(normalizedImageUrl)}
+          className={`h-44 w-full max-w-[290px] object-contain transition-opacity duration-300 sm:h-48 sm:max-w-[320px] lg:h-[212px] lg:max-w-full ${
+            isLoaded ? "opacity-100" : "opacity-0"
+          }`}
+        />
+      </div>
+    );
+  }
+
   const visualKind =
     roleId === "ui-ux-developer" ||
     roleId === "full-stack-developer" ||

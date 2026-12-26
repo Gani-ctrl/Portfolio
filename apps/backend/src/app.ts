@@ -106,22 +106,46 @@ export function createApp(env: BackendEnv, options: AppOptions = {}): Express {
 
     let databaseConnected = false;
     let databaseError: string | null = null;
-    if (readClient) {
-      const { error } = await readClient
-        .from("site_settings")
-        .select("setting_key")
-        .limit(1);
-      if (!error) {
-        databaseConnected = true;
-      } else {
-        databaseError = error.message;
+    let adminProvisioned = false;
+
+    const dbHealthTimeoutMs = 3500;
+    const probeHealth = async () => {
+      const [dbRes, adminRes] = await Promise.all([
+        readClient
+          ? readClient.from("site_settings").select("setting_key").limit(1)
+          : Promise.resolve({ error: null }),
+        isAnyAdminProvisioned(env),
+      ]);
+      if (readClient) {
+        if (!dbRes.error) {
+          databaseConnected = true;
+        } else {
+          databaseError = dbRes.error.message;
+        }
       }
+      adminProvisioned = adminRes;
+    };
+
+    try {
+      await Promise.race([
+        probeHealth(),
+        new Promise<void>((resolve) =>
+          setTimeout(() => {
+            if (!databaseConnected && readClient && !databaseError) {
+              databaseError = "Database health check timed out.";
+            }
+            resolve();
+          }, dbHealthTimeoutMs),
+        ),
+      ]);
+    } catch (err) {
+      databaseError = err instanceof Error ? err.message : "Database check failed.";
     }
 
-    const adminProvisioned = await isAnyAdminProvisioned(env);
     res.json({
       ok: true,
       service: "portfolio-backend",
+      environment: env.nodeEnv,
       supabaseConfigured,
       supabaseAnonConfigured,
       databaseConnected,

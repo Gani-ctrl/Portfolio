@@ -50,7 +50,15 @@ export function createAdminAuthMiddleware(env: BackendEnv) {
     res: Response<ApiErrorResponse>,
     next: NextFunction,
   ): Promise<void> {
-    if (verifyAdminApiKeyHeader(env, req.headers["x-admin-api-key"])) {
+    const headerApiKey = req.headers["x-admin-api-key"];
+    if (headerApiKey !== undefined) {
+      if (!verifyAdminApiKeyHeader(env, headerApiKey)) {
+        res.status(401).json({
+          ok: false,
+          error: "Unauthorized: invalid admin API key.",
+        });
+        return;
+      }
       req.adminContext = {
         via: "api-key",
         user: {

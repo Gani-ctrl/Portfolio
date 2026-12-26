@@ -32,7 +32,7 @@ npm run dev:frontend
 
 ## Monorepo Layout
 
-- `apps/frontend`: React 19 + Vite + Motion 12 + Tailwind v4 dual-theme portfolio web application (`vercel.json` and `public/_redirects` included for SPA hosting).
+- `apps/frontend`: React 19 + Vite + Motion 12 + Tailwind v4 dual-theme portfolio web application (`vercel.json` at repository root and `public/_redirects` included for SPA hosting).
 - `apps/backend`: Modular Express + TypeScript REST API (`projects`, `certificates`, `roles`, `technologies`, `contact`, `settings`, `storage`, `health`) with startup environment validation (`render.yaml` blueprint included).
 - `packages/shared-types`: Shared DTOs across frontend and backend (`@portfolio/shared-types`).
 - `packages/validation`: Shared Zod schemas and validators (`@portfolio/validation`).

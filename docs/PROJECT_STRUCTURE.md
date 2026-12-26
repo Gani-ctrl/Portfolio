@@ -5,9 +5,9 @@
 ```
 Portfolio/
 ├── render.yaml                      # Backend Render deployment blueprint
+├── vercel.json                      # Vercel monorepo root build, SPA fallback & cache headers
 ├── apps/
 │   ├── frontend/
-│   │   ├── vercel.json              # Vercel SPA fallback & asset cache headers
 │   │   ├── public/
 │   │   │   ├── _redirects           # Cloudflare Pages / Netlify SPA rewrite rule
 │   │   │   ├── assets/              # Resume PDF & favicon

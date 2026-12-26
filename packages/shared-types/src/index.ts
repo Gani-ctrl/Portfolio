@@ -176,6 +176,7 @@ export interface RoleDto {
   shortTitle: string;
   tagline?: string;
   icon: "palette" | "code" | "laptop" | "cpu";
+  imageUrl?: string | null;
   overview: string;
   isPublished?: boolean;
   displayOrder?: number;

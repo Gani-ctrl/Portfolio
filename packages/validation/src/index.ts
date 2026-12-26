@@ -134,6 +134,7 @@ export const roleUpsertSchema = z.object({
   shortTitle: z.string().trim().min(2).max(80),
   tagline: z.string().trim().max(160).optional().default(""),
   icon: z.enum(["palette", "code", "laptop", "cpu"]).default("code"),
+  imageUrl: SAFE_ASSET_REF_SCHEMA.nullable().optional(),
   overview: z.string().trim().min(10).max(1200),
   isPublished: z.boolean().default(true),
   displayOrder: z.number().int().min(0).max(999).default(0),

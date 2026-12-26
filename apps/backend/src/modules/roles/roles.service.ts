@@ -101,7 +101,7 @@ export async function listRolesWithResources(env: BackendEnv): Promise<{
   const { data, error } = await supabase
     .from("roles")
     .select(
-      "slug,title,short_title,tagline,description,illustration_key,tools_config,external_links,is_published,display_order,role_skills(skill_name,display_order),role_projects(resource_kind,display_order,projects(slug,title,short_caption,tech_stack,thumbnail_storage_path,is_published)),role_certificates(display_order,certificates(slug,title,issuer,summary,is_published)),technology_roles(display_order,technologies(slug,name,icon_key,logo_storage_bucket,logo_storage_path,is_published))",
+      "slug,title,short_title,tagline,description,illustration_key,image_storage_bucket,image_storage_path,tools_config,external_links,is_published,display_order,role_skills(skill_name,display_order),role_projects(resource_kind,display_order,projects(slug,title,short_caption,tech_stack,thumbnail_storage_path,is_published)),role_certificates(display_order,certificates(slug,title,issuer,summary,is_published)),technology_roles(display_order,technologies(slug,name,icon_key,logo_storage_bucket,logo_storage_path,is_published))",
     )
     .eq("is_published", true)
     .order("display_order", { ascending: true });
@@ -252,6 +252,11 @@ export async function listRolesWithResources(env: BackendEnv): Promise<{
       shortTitle: row.short_title,
       tagline: row.tagline ?? "",
       icon: ROLE_ICON_MAP[row.illustration_key] ?? "code",
+      imageUrl: resolvePublicAssetUrl(
+        env.supabaseUrl,
+        row.image_storage_bucket || "portfolio-assets",
+        row.image_storage_path,
+      ),
       overview: row.description,
       isPublished: row.is_published !== false,
       displayOrder: row.display_order ?? 0,
