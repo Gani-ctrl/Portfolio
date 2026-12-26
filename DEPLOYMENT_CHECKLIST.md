@@ -69,8 +69,8 @@ Follow these **7 steps in exact order** to take `Gani-ctrl/Portfolio` live clean
 
 1. Open Vercel -> Project Settings -> **Build & Deployment**:
    - **Framework Preset:** `Other`
-   - **Root Directory:** `.`
-   - **Install Command:** `npm ci`
+   - **Root Directory:** `.` (clear `apps/frontend` so Vercel builds from repository root)
+   - **Install Command:** `npm ci --include=dev`
    - **Build Command:** `npm run build:frontend`
    - **Output Directory:** `apps/frontend/dist`
 2. Set Environment Variables per [`VERCEL_ENV_VARIABLES.md`](file:///d:/Ganesh/Portfolio/VERCEL_ENV_VARIABLES.md):

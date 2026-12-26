@@ -108,9 +108,10 @@ The root repository includes [`render.yaml`](../render.yaml):
 The repository uses a single authoritative root [`vercel.json`](../vercel.json) for Vercel deployments (and [`apps/frontend/public/_redirects`](../apps/frontend/public/_redirects) for Cloudflare/static SPA hosting) with SPA routing fallback, non-immutable PDF headers, and immutable hashing on `/assets/*.js|css`.
 
 ### Option A: Vercel
-1. Create a new Vercel project connected to your repository and keep **Root Directory** set to `.` (repository root).
+1. Create a new Vercel project connected to your repository and keep **Root Directory** set to `.` (repository root, not `apps/frontend`).
 2. Because this is an npm monorepo where `@portfolio/frontend` imports `@portfolio/shared-types` and `@portfolio/validation`, [`vercel.json`](../vercel.json) configures:
-   - **Install Command**: `npm ci`
+   - **Framework Preset**: `Other` (`"framework": null`)
+   - **Install Command**: `npm ci --include=dev`
    - **Build Command**: `npm run build:frontend`
    - **Output Directory**: `apps/frontend/dist`
 3. Set Frontend Environment Variables in Vercel:

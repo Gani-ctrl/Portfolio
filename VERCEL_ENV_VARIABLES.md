@@ -3,7 +3,7 @@
 - **Target Project:** Static SPA (`apps/frontend`)
 - **Framework Preset:** `Other` (`"framework": null` in [`vercel.json`](file:///d:/Ganesh/Portfolio/vercel.json))
 - **Root Directory:** `.` (monorepo root — **required** so workspace packages `@portfolio/shared-types` and `@portfolio/validation` resolve)
-- **Install Command:** `npm ci`
+- **Install Command:** `npm ci --include=dev`
 - **Build Command:** `npm run build:frontend`
 - **Output Directory:** `apps/frontend/dist`
 
