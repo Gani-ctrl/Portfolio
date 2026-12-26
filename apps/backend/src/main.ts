@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { parseEnv } from "node:util";
 import { createApp } from "./app.js";
 import { ensureInitialAdminFromEnv } from "./modules/auth/auth.service.js";
 import {
@@ -8,7 +9,7 @@ import {
   validateBackendStartupEnv,
 } from "./config/env.js";
 
-// Load local gitignored .env files (and optional Render secret file) safely without overwriting process.env
+// Load local gitignored .env files (and optional Render Secret File) safely without overwriting non-empty process.env values
 function loadLocalEnvFiles() {
   const candidates = [
     path.resolve(process.cwd(), ".env"),
@@ -16,12 +17,19 @@ function loadLocalEnvFiles() {
     ...(process.env.RENDER ? ["/etc/secrets/.env"] : []),
   ];
   for (const envPath of candidates) {
-    if (fs.existsSync(envPath) && typeof process.loadEnvFile === "function") {
-      try {
-        process.loadEnvFile(envPath);
-      } catch {
-        // Ignore malformed optional local .env entries at startup
+    if (!fs.existsSync(envPath)) continue;
+    try {
+      const parsed = parseEnv(fs.readFileSync(envPath, "utf8"));
+      for (const [key, val] of Object.entries(parsed)) {
+        const existing = process.env[key];
+        const hasNonEmptyExisting =
+          typeof existing === "string" && existing.trim().length > 0;
+        if (!hasNonEmptyExisting && typeof val === "string" && val.trim().length > 0) {
+          process.env[key] = val;
+        }
       }
+    } catch {
+      // Ignore malformed optional local .env entries at startup
     }
   }
 }

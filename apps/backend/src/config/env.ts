@@ -257,6 +257,10 @@ export function validateBackendStartupEnv(env: BackendEnv): EnvValidationResult 
         errors.push(
           "PORTFOLIO_ADMIN_API_KEY is required in production (detected extra whitespace around environment variable name).",
         );
+      } else if (diag.exists && !diag.nonEmpty) {
+        errors.push(
+          "PORTFOLIO_ADMIN_API_KEY is set in environment but its value is EMPTY (common when imported from a blank `.env` entry). Enter a non-empty random secret in Render Dashboard -> Environment -> PORTFOLIO_ADMIN_API_KEY and redeploy.",
+        );
       } else {
         errors.push(
           "PORTFOLIO_ADMIN_API_KEY is required in production for protected admin inbox and storage operations.",
