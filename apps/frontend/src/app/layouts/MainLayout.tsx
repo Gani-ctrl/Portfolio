@@ -8,6 +8,8 @@ interface MainLayoutProps {
   activeSection: string;
   socialLinks: SocialLinkDto[];
   email: string;
+  ownerName?: string;
+  onSecretAdminTrigger?: () => void;
   children: ReactNode;
 }
 
@@ -16,6 +18,8 @@ export function MainLayout({
   activeSection,
   socialLinks,
   email,
+  ownerName,
+  onSecretAdminTrigger,
   children,
 }: MainLayoutProps) {
   return (
@@ -27,13 +31,17 @@ export function MainLayout({
         Skip to main content
       </a>
 
-      <Navbar items={navItems} activeSection={activeSection} />
+      <Navbar
+        items={navItems}
+        activeSection={activeSection}
+        onSecretAdminTrigger={onSecretAdminTrigger}
+      />
 
       <main id="main-content" className="flex-1">
         {children}
       </main>
 
-      <Footer socialLinks={socialLinks} email={email} />
+      <Footer socialLinks={socialLinks} email={email} ownerName={ownerName} />
     </div>
   );
 }

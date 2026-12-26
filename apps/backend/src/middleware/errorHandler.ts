@@ -1,12 +1,17 @@
 import type { NextFunction, Request, Response } from "express";
-import type { ApiErrorResponse, ContactSubmissionResponse } from "@portfolio/shared-types";
+import type {
+  ApiErrorResponse,
+  ContactChannelResult,
+  SubmissionLifecycleStatus,
+} from "@portfolio/shared-types";
 
 export class HttpError extends Error {
   public readonly statusCode: number;
   public readonly fieldErrors?: Record<string, string>;
   public readonly id?: string;
   public readonly persisted?: "supabase" | "memory-dev";
-  public readonly channels?: ContactSubmissionResponse["channels"];
+  public readonly submissionStatus?: SubmissionLifecycleStatus;
+  public readonly emailDelivery?: ContactChannelResult;
 
   constructor(
     statusCode: number,
@@ -15,7 +20,8 @@ export class HttpError extends Error {
     extra?: {
       id?: string;
       persisted?: "supabase" | "memory-dev";
-      channels?: ContactSubmissionResponse["channels"];
+      submissionStatus?: SubmissionLifecycleStatus;
+      emailDelivery?: ContactChannelResult;
     },
   ) {
     super(message);
@@ -23,7 +29,8 @@ export class HttpError extends Error {
     this.fieldErrors = fieldErrors;
     this.id = extra?.id;
     this.persisted = extra?.persisted;
-    this.channels = extra?.channels;
+    this.submissionStatus = extra?.submissionStatus;
+    this.emailDelivery = extra?.emailDelivery;
   }
 }
 
@@ -46,7 +53,8 @@ export function errorHandler(
       error: err.message,
       ...(err.id ? { id: err.id } : {}),
       ...(err.persisted ? { persisted: err.persisted } : {}),
-      ...(err.channels ? { channels: err.channels } : {}),
+      ...(err.submissionStatus ? { submissionStatus: err.submissionStatus } : {}),
+      ...(err.emailDelivery ? { emailDelivery: err.emailDelivery } : {}),
       ...(err.fieldErrors ? { fieldErrors: err.fieldErrors } : {}),
     });
     return;

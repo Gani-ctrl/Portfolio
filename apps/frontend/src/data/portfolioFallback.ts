@@ -26,12 +26,12 @@ export const FALLBACK_HERO_CONTENT: HeroContent = {
   fullName: "Dasari Tirumala Ganesh",
   titles: ["Developer", "Designer", "Technology Enthusiast"],
   summary:
-    "I'm a Computer Science and Engineering graduate focused on full-stack web development, intuitive UI/UX design, and applied AI systems that build useful digital products.",
+    "Computer Science and Engineering graduate focused on full-stack web development, intuitive UI/UX design, and applied AI systems that solve real-world problems.",
   exploreRolesLabel: "Explore My Roles",
   viewProjectsLabel: "View My Projects",
   resumeLabel: "Resume",
   resumePdfUrl: "/assets/Dasari_Tirumala_Ganesh_Resume.pdf",
-  portraitUrl: null,
+  portraitUrl: "/images/ganesh-portrait.webp",
   portraitAlt: "Dasari Tirumala Ganesh",
 };
 
@@ -41,7 +41,7 @@ export const FALLBACK_SOCIAL_LINKS: SocialLinkDto[] = [
     label: "Instagram",
     subtitle: "@_ganesh_0418",
     handle: "@_ganesh_0418",
-    url: "https://www.instagram.com/__ganesh_0418_/",
+    url: "https://www.instagram.com/__ganesh_0418/",
     placeholderHint: "Instagram profile",
   },
   {
@@ -59,6 +59,22 @@ export const FALLBACK_SOCIAL_LINKS: SocialLinkDto[] = [
     handle: "Gani-ctrl",
     url: "https://github.com/Gani-ctrl",
     placeholderHint: "GitHub profile",
+  },
+  {
+    id: "discord",
+    label: "Discord",
+    subtitle: "Discord",
+    handle: "Discord",
+    url: (import.meta.env.VITE_DISCORD_URL as string | undefined)?.trim() || null,
+    placeholderHint: "Configure verified Discord URL",
+  },
+  {
+    id: "x",
+    label: "X",
+    subtitle: "X",
+    handle: "X",
+    url: (import.meta.env.VITE_X_URL as string | undefined)?.trim() || null,
+    placeholderHint: "Configure verified X URL",
   },
 ];
 
@@ -103,7 +119,7 @@ export const FALLBACK_PROJECTS: ProjectDto[] = [
     ],
     documentationSummary:
       "Research notes and FastAPI model endpoint specifications ready to attach when published.",
-    screenshots: [],
+    screenshots: ["/images/projects/edgefnf.png"],
     githubUrl: null,
     liveUrl: null,
     documentationUrl: null,
@@ -205,11 +221,11 @@ export const FALLBACK_CERTIFICATES: CertificateDto[] = [
     name: "AWS Certified Cloud Practitioner (CLF-C01)",
     issuer: "Amazon Web Services",
     logoKey: "aws",
-    issueDate: null,
-    credentialId: null,
-    verifyUrl: null,
+    issueDate: "2025-02-14",
+    credentialId: "e7bfe3140fc24518a41e82ede1e4863d",
+    verifyUrl: "https://aws.amazon.com/verification",
     documentUrl: null,
-    previewImageUrl: null,
+    previewImageUrl: "/images/certificates/aws-clf-c01.jpg",
     focusTag: "Cloud Fundamentals & Architecture",
   },
   {
@@ -217,11 +233,11 @@ export const FALLBACK_CERTIFICATES: CertificateDto[] = [
     name: "ServiceNow Certified Administrator",
     issuer: "ServiceNow",
     logoKey: "servicenow",
-    issueDate: null,
-    credentialId: null,
+    issueDate: "2026-02-06",
+    credentialId: "27333675",
     verifyUrl: null,
     documentUrl: null,
-    previewImageUrl: null,
+    previewImageUrl: "/images/certificates/servicenow-csa.jpg",
     focusTag: "Platform Administration & Workflows",
   },
   {
@@ -662,4 +678,4 @@ export function filterActiveRoleResources(
 }
 
 export const PORTFOLIO_EMAIL = "tirumalaganeshd@gmail.com";
-export const PORTFOLIO_COPYRIGHT = "Copyright © 2026 Dasari Tirumala Ganesh. All Rights Reserved.";
+export const PORTFOLIO_COPYRIGHT = "© 2026 Dasari Tirumala Ganesh. All rights reserved.";

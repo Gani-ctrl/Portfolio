@@ -1,10 +1,25 @@
-import type { RoleSlug } from "@portfolio/shared-types";
+import type { RoleDto, RoleSlug } from "@portfolio/shared-types";
 
 interface RoleIllustrationProps {
   roleId: RoleSlug;
+  icon?: RoleDto["icon"];
 }
 
-export function RoleIllustration({ roleId }: RoleIllustrationProps) {
+export function RoleIllustration({ roleId, icon }: RoleIllustrationProps) {
+  const visualKind =
+    roleId === "ui-ux-developer" ||
+    roleId === "full-stack-developer" ||
+    roleId === "software-developer" ||
+    roleId === "ai-engineer"
+      ? roleId
+      : icon === "palette"
+        ? "ui-ux-developer"
+        : icon === "laptop"
+          ? "software-developer"
+          : icon === "cpu"
+            ? "ai-engineer"
+            : "full-stack-developer";
+
   return (
     <div className="relative mt-6 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-2)]/70 p-4">
       <svg
@@ -18,13 +33,13 @@ export function RoleIllustration({ roleId }: RoleIllustrationProps) {
             <stop
               offset="0%"
               stopColor={
-                roleId === "ui-ux-developer"
-                  ? "#E9BD72"
-                  : roleId === "full-stack-developer"
-                    ? "#67D9E8"
-                    : roleId === "software-developer"
-                      ? "#5C9DFF"
-                      : "#9585D8"
+                visualKind === "ui-ux-developer"
+                  ? "var(--accent-gold)"
+                  : visualKind === "full-stack-developer"
+                    ? "var(--accent-blue)"
+                    : visualKind === "software-developer"
+                      ? "var(--accent-gold-soft)"
+                      : "var(--accent-violet)"
               }
               stopOpacity="0.26"
             />
@@ -33,7 +48,7 @@ export function RoleIllustration({ roleId }: RoleIllustrationProps) {
         </defs>
         <rect width="340" height="170" fill={`url(#role-glow-${roleId})`} />
 
-        {roleId === "ui-ux-developer" && (
+        {visualKind === "ui-ux-developer" && (
           <>
             <rect
               x="46"
@@ -62,7 +77,7 @@ export function RoleIllustration({ roleId }: RoleIllustrationProps) {
           </>
         )}
 
-        {roleId === "full-stack-developer" && (
+        {visualKind === "full-stack-developer" && (
           <>
             <rect
               x="42"
@@ -71,10 +86,10 @@ export function RoleIllustration({ roleId }: RoleIllustrationProps) {
               height="34"
               rx="8"
               fill="var(--surface-1)"
-              stroke="#67D9E8"
+              stroke="var(--accent-blue)"
               strokeOpacity="0.48"
             />
-            <circle cx="62" cy="41" r="5" fill="#67D9E8" />
+            <circle cx="62" cy="41" r="5" fill="var(--accent-blue)" />
             <rect x="78" y="37" width="90" height="8" rx="4" fill="var(--text-primary)" fillOpacity="0.3" />
             <rect
               x="42"
@@ -85,7 +100,7 @@ export function RoleIllustration({ roleId }: RoleIllustrationProps) {
               fill="var(--surface-1)"
               stroke="var(--border-medium)"
             />
-            <rect x="56" y="86" width="92" height="8" rx="4" fill="#67D9E8" fillOpacity="0.5" />
+            <rect x="56" y="86" width="92" height="8" rx="4" fill="var(--accent-blue)" fillOpacity="0.5" />
             <rect x="56" y="102" width="76" height="7" rx="3.5" fill="var(--text-secondary)" fillOpacity="0.28" />
             <rect
               x="178"
@@ -102,7 +117,7 @@ export function RoleIllustration({ roleId }: RoleIllustrationProps) {
           </>
         )}
 
-        {roleId === "software-developer" && (
+        {visualKind === "software-developer" && (
           <>
             <rect
               x="64"
@@ -111,7 +126,7 @@ export function RoleIllustration({ roleId }: RoleIllustrationProps) {
               height="112"
               rx="12"
               fill="var(--surface-1)"
-              stroke="#5C9DFF"
+              stroke="var(--accent-gold)"
               strokeOpacity="0.5"
             />
             <path d="M46 140H294L282 150H58L46 140Z" fill="var(--surface-3)" stroke="var(--border-medium)" />
@@ -119,7 +134,7 @@ export function RoleIllustration({ roleId }: RoleIllustrationProps) {
               x="170"
               y="88"
               textAnchor="middle"
-              fill="#5C9DFF"
+              fill="var(--accent-gold)"
               fontSize="26"
               fontWeight="700"
               fontFamily="JetBrains Mono, monospace"
@@ -127,18 +142,18 @@ export function RoleIllustration({ roleId }: RoleIllustrationProps) {
               &lt;/&gt;
             </text>
             <rect x="86" y="42" width="54" height="6" rx="3" fill="var(--text-secondary)" fillOpacity="0.3" />
-            <rect x="86" y="108" width="168" height="7" rx="3.5" fill="#5C9DFF" fillOpacity="0.35" />
+            <rect x="86" y="108" width="168" height="7" rx="3.5" fill="var(--accent-gold)" fillOpacity="0.35" />
           </>
         )}
 
-        {roleId === "ai-engineer" && (
+        {visualKind === "ai-engineer" && (
           <>
-            <circle cx="80" cy="52" r="10" fill="#9585D8" fillOpacity="0.28" stroke="#9585D8" />
-            <circle cx="80" cy="118" r="10" fill="#67D9E8" fillOpacity="0.28" stroke="#67D9E8" />
-            <circle cx="170" cy="85" r="24" fill="var(--surface-1)" stroke="#9585D8" strokeWidth="1.8" />
-            <circle cx="170" cy="85" r="9" fill="#9585D8" />
-            <circle cx="260" cy="52" r="10" fill="var(--accent-gold)" fillOpacity="0.28" stroke="var(--accent-gold)" />
-            <circle cx="260" cy="118" r="10" fill="#72C6A0" fillOpacity="0.28" stroke="#72C6A0" />
+            <circle cx="80" cy="52" r="10" fill="var(--accent-violet)" fillOpacity="0.24" stroke="var(--accent-violet)" />
+            <circle cx="80" cy="118" r="10" fill="var(--accent-blue)" fillOpacity="0.24" stroke="var(--accent-blue)" />
+            <circle cx="170" cy="85" r="24" fill="var(--surface-1)" stroke="var(--accent-gold)" strokeWidth="1.8" />
+            <circle cx="170" cy="85" r="9" fill="var(--accent-gold)" />
+            <circle cx="260" cy="52" r="10" fill="var(--accent-gold)" fillOpacity="0.24" stroke="var(--accent-gold)" />
+            <circle cx="260" cy="118" r="10" fill="var(--accent-blue)" fillOpacity="0.24" stroke="var(--accent-blue)" />
             <path
               d="M90 54L147 78M90 116L147 92M194 78L250 54M194 92L250 116"
               stroke="var(--border-medium)"

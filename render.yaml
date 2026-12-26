@@ -1,0 +1,39 @@
+# Render Blueprint for Backend API service
+# Deploy apps/frontend on Vercel / Cloudflare Pages (SPA) and apps/backend here as Web Service
+services:
+  - type: web
+    name: ganesh-portfolio-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build:backend
+    startCommand: node apps/backend/dist/main.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BACKEND_HOST
+        value: 0.0.0.0
+      - key: ALLOW_DEV_LOCAL_FALLBACK
+        value: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: PORTFOLIO_ADMIN_API_KEY
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_DISPLAY_NAME
+        value: Dasari Tirumala Ganesh
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: CONTACT_EMAIL
+        value: tirumalaganeshd@gmail.com

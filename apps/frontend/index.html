@@ -8,7 +8,7 @@
       name="description"
       content="Portfolio of Dasari Tirumala Ganesh — Computer Science graduate specializing in UI/UX Design, Full-Stack Development, Software Engineering, and Applied AI."
     />
-    <meta name="theme-color" content="#080A10" />
+    <meta name="theme-color" content="#080A0F" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -34,13 +34,13 @@
           root.setAttribute("data-theme", preferred);
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) {
-            meta.setAttribute("content", preferred === "light" ? "#F8F9FC" : "#080A10");
+            meta.setAttribute("content", preferred === "light" ? "#FFFFFF" : "#080A0F");
           }
         } catch (e) {}
       })();
     </script>
   </head>
-  <body class="antialiased selection:bg-[#E9BD72]/25 selection:text-inherit">
+  <body class="antialiased selection:bg-[var(--accent-gold)]/25 selection:text-inherit">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

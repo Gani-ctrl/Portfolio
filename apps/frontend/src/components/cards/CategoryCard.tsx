@@ -59,6 +59,7 @@ export function CategoryCard({
             key={tech.id}
             name={tech.name}
             iconKey={tech.iconKey}
+            logoUrl={tech.logoUrl}
             selected={selectedTechId === tech.id}
             onSelect={() => onSelectTech(tech.id)}
           />

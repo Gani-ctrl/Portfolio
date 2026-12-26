@@ -1,6 +1,13 @@
 import type { ContactChannelResult } from "@portfolio/shared-types";
 import type { BackendEnv } from "../../config/env.js";
 
+export interface EmailAttachmentInput {
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  buffer: Buffer;
+}
+
 export interface EmailNotificationPayload {
   name: string;
   email: string;
@@ -8,6 +15,7 @@ export interface EmailNotificationPayload {
   message: string;
   receivedAtIso: string;
   idempotencyKey?: string;
+  attachments?: EmailAttachmentInput[];
 }
 
 export type FetchLike = typeof fetch;
@@ -46,6 +54,20 @@ export function buildPortfolioContactEmailHtml(
   const safeSubject = escapeHtml(payload.subject);
   const safeMessage = escapeHtml(payload.message).replace(/\n/g, "<br />");
   const safeTime = escapeHtml(formatReadableTimestamp(payload.receivedAtIso));
+  const attachmentsHtml =
+    payload.attachments && payload.attachments.length > 0
+      ? `<div style="margin-top:16px;padding:14px 16px;background-color:#0B1220;border:1px solid rgba(233,189,114,0.22);border-radius:12px;">
+            <p style="margin:0 0 8px;font-size:11px;letter-spacing:0.15em;text-transform:uppercase;color:#E9BD72;">Attachments (${payload.attachments.length})</p>
+            <ul style="margin:0;padding-left:18px;font-size:13px;color:#B8C2D2;line-height:1.6;">
+              ${payload.attachments
+                .map(
+                  (att) =>
+                    `<li>${escapeHtml(att.filename)} (${Math.max(1, Math.round(att.sizeBytes / 1024))} KB)</li>`,
+                )
+                .join("")}
+            </ul>
+          </div>`
+      : "";
 
   return `<!doctype html>
 <html lang="en">
@@ -81,6 +103,7 @@ export function buildPortfolioContactEmailHtml(
             <p style="margin:0 0 8px;font-size:11px;letter-spacing:0.15em;text-transform:uppercase;color:#8290A3;">Message</p>
             <p style="margin:0;font-size:14px;line-height:1.65;color:#F5F7FC;">${safeMessage}</p>
           </div>
+          ${attachmentsHtml}
         </td>
       </tr>
     </table>
@@ -118,9 +141,27 @@ export async function sendResendEmailNotification(
     "",
     "Message:",
     payload.message,
+    ...(payload.attachments && payload.attachments.length > 0
+      ? [
+          "",
+          "Attachments:",
+          ...payload.attachments.map(
+            (att) =>
+              `- ${att.filename} (${Math.max(1, Math.round(att.sizeBytes / 1024))} KB)`,
+          ),
+        ]
+      : []),
     "",
     `Received: ${formatReadableTimestamp(payload.receivedAtIso)}`,
   ].join("\n");
+
+  const resendAttachments =
+    payload.attachments && payload.attachments.length > 0
+      ? payload.attachments.map((att) => ({
+          filename: att.filename,
+          content: att.buffer.toString("base64"),
+        }))
+      : undefined;
 
   const maxAttempts = 3;
   const retryDelaysMs = [250, 600];
@@ -144,6 +185,7 @@ export async function sendResendEmailNotification(
           subject: safeSubject,
           html,
           text,
+          ...(resendAttachments ? { attachments: resendAttachments } : {}),
         }),
       });
 
@@ -158,8 +200,23 @@ export async function sendResendEmailNotification(
       }
 
       const transient = response.status === 429 || response.status >= 500;
-      lastError = `Resend returned HTTP ${response.status}.`;
+      let providerErrText = `Resend returned HTTP ${response.status}.`;
+      try {
+        const errJson = (await response.json()) as {
+          message?: string;
+          name?: string;
+        };
+        if (errJson.message) {
+          providerErrText = `Resend HTTP ${response.status}: ${errJson.message.slice(0, 180)}`;
+        }
+      } catch {
+        // Keep HTTP status fallback message
+      }
+      lastError = providerErrText;
       if (!transient || attempt === maxAttempts) {
+        if (env.nodeEnv !== "test") {
+          console.error(`[contact/resend] delivery failed: ${lastError}`);
+        }
         return {
           status: "failed",
           provider: "resend",
@@ -167,9 +224,15 @@ export async function sendResendEmailNotification(
           error: lastError,
         };
       }
-    } catch {
-      lastError = "Network error communicating with Resend API.";
+    } catch (err) {
+      lastError =
+        err instanceof Error && err.message
+          ? `Resend network error: ${err.message.slice(0, 120)}`
+          : "Network error communicating with Resend API.";
       if (attempt === maxAttempts) {
+        if (env.nodeEnv !== "test") {
+          console.error(`[contact/resend] ${lastError}`);
+        }
         return {
           status: "failed",
           provider: "resend",

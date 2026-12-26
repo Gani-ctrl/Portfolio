@@ -1,24 +1,48 @@
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
 import type { NavItem } from "@portfolio/shared-types";
 import { GdMonogram } from "@/components/common/GdMonogram";
+import { useSecretLogoGesture } from "@/hooks/useSecretLogoGesture";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface NavbarProps {
   items: NavItem[];
   activeSection: string;
+  onSecretAdminTrigger?: () => void;
 }
 
-export function Navbar({ items, activeSection }: NavbarProps) {
+export function Navbar({
+  items,
+  activeSection,
+  onSecretAdminTrigger,
+}: NavbarProps) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const singleTapScrollTimerRef = useRef<number | null>(null);
+
+  const { registerTap } = useSecretLogoGesture({
+    requiredTaps: 5,
+    resetDelayMs: 1800,
+    onUnlock: () => {
+      if (singleTapScrollTimerRef.current !== null) {
+        window.clearTimeout(singleTapScrollTimerRef.current);
+        singleTapScrollTimerRef.current = null;
+      }
+      onSecretAdminTrigger?.();
+    },
+  });
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (singleTapScrollTimerRef.current !== null) {
+        window.clearTimeout(singleTapScrollTimerRef.current);
+      }
+    };
   }, []);
 
   const scrollToHref = (href: string) => {
@@ -39,20 +63,40 @@ export function Navbar({ items, activeSection }: NavbarProps) {
       }`}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Left Identity */}
-        <a
-          href="#home"
-          onClick={(e) => {
-            e.preventDefault();
-            scrollToHref("#home");
-          }}
-          className="flex items-center gap-2.5 text-left"
-        >
-          <GdMonogram className="h-7 w-7 shrink-0" />
-          <span className="hidden text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:inline-block">
+        {/* Left Identity (secret 5-tap unlock on GD monogram without visible admin hints) */}
+        <div className="flex items-center gap-2.5 text-left">
+          <button
+            type="button"
+            data-secret-logo="true"
+            aria-label="Dasari Tirumala Ganesh Home"
+            onClick={() => {
+              if (singleTapScrollTimerRef.current !== null) {
+                window.clearTimeout(singleTapScrollTimerRef.current);
+                singleTapScrollTimerRef.current = null;
+              }
+              const count = registerTap("click");
+              if (count === 1) {
+                singleTapScrollTimerRef.current = window.setTimeout(() => {
+                  scrollToHref("#home");
+                  singleTapScrollTimerRef.current = null;
+                }, 260);
+              }
+            }}
+            className="inline-flex cursor-pointer items-center justify-center rounded-md focus-visible:outline-2"
+          >
+            <GdMonogram className="h-7 w-7 shrink-0" />
+          </button>
+          <a
+            href="#home"
+            onClick={(e) => {
+              e.preventDefault();
+              scrollToHref("#home");
+            }}
+            className="hidden text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:inline-block"
+          >
             Dasari Tirumala Ganesh
-          </span>
-        </a>
+          </a>
+        </div>
 
         {/* Centered Navigation Links (No unnecessary heavy pill boxes) */}
         <nav aria-label="Primary Navigation" className="hidden lg:flex lg:items-center lg:gap-7">

@@ -24,6 +24,8 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
-# Supabase local temp
+# Supabase local temp & dev CMS local persistence
 supabase/.temp/
 supabase/.branches/
+.data/
+apps/backend/.data/

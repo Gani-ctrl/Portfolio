@@ -20,6 +20,7 @@ export function ProjectPreview({
           src={realImage}
           alt={project.title}
           loading="lazy"
+          draggable={false}
           className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
         />
       </div>
@@ -273,7 +274,9 @@ export function ProjectPreview({
         </svg>
       )}
 
-      {(project.visualTheme === "memory-hunt" || project.visualTheme === "job-portal") && (
+      {(project.visualTheme === "memory-hunt" ||
+        project.visualTheme === "job-portal" ||
+        project.visualTheme === "custom") && (
         <svg
           viewBox="0 0 360 190"
           className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
@@ -299,12 +302,19 @@ export function ProjectPreview({
               <rect x="184" y="100" width="44" height="44" rx="8" fill="#E9BD72" fillOpacity="0.22" stroke="#E9BD72" />
               <rect x="238" y="100" width="44" height="44" rx="8" fill="#1B2638" />
             </>
-          ) : (
+          ) : project.visualTheme === "job-portal" ? (
             <>
               <rect x="64" y="44" width="232" height="24" rx="6" fill="#162235" stroke="rgba(114,198,160,0.35)" />
               <rect x="64" y="80" width="232" height="30" rx="6" fill="#1B2638" />
               <rect x="64" y="118" width="232" height="30" rx="6" fill="#1B2638" />
               <rect x="228" y="88" width="54" height="14" rx="7" fill="#72C6A0" fillOpacity="0.25" />
+            </>
+          ) : (
+            <>
+              <rect x="64" y="44" width="120" height="10" rx="5" fill="#E9BD72" fillOpacity="0.65" />
+              <rect x="64" y="64" width="232" height="8" rx="4" fill="#1B2638" />
+              <rect x="64" y="84" width="106" height="58" rx="8" fill="#162235" stroke="rgba(103,217,232,0.32)" />
+              <rect x="182" y="84" width="114" height="58" rx="8" fill="#162235" stroke="rgba(233,189,114,0.32)" />
             </>
           )}
         </svg>

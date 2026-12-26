@@ -189,7 +189,11 @@ ON CONFLICT (slug) DO UPDATE SET
   display_order = EXCLUDED.display_order;
 
 -- Certificates (3 verified)
-INSERT INTO public.certificates (slug, title, issuer, issuer_key, credential_code, summary, accent_tone, display_order)
+INSERT INTO public.certificates (
+  slug, title, issuer, issuer_key, credential_code, credential_id,
+  issue_date, verify_url, preview_storage_bucket, preview_storage_path,
+  summary, accent_tone, display_order
+)
 VALUES
   (
     'aws-clf-c01',
@@ -197,6 +201,11 @@ VALUES
     'Amazon Web Services',
     'aws',
     'CLF-C01',
+    'e7bfe3140fc24518a41e82ede1e4863d',
+    '2025-02-14',
+    'https://aws.amazon.com/verification',
+    'certificate-assets',
+    '/images/certificates/aws-clf-c01.jpg',
     'Validates foundational understanding of AWS Cloud architecture, core services, billing models, and security shared responsibility.',
     'gold',
     1
@@ -207,6 +216,11 @@ VALUES
     'ServiceNow',
     'servicenow',
     'CSA',
+    '27333675',
+    '2026-02-06',
+    NULL,
+    'certificate-assets',
+    '/images/certificates/servicenow-csa.jpg',
     'Demonstrates capability in ServiceNow platform configuration, user/access administration, CMDB basics, and workflow automation.',
     'cyan',
     2
@@ -217,6 +231,11 @@ VALUES
     'Salesforce Trailhead',
     'salesforce',
     'Agentblazer',
+    NULL,
+    NULL,
+    NULL,
+    'certificate-assets',
+    NULL,
     'Recognizes hands-on Salesforce development fundamentals and AI agent workflow configuration through Trailhead.',
     'blue',
     3
@@ -224,8 +243,34 @@ VALUES
 ON CONFLICT (slug) DO UPDATE SET
   title = EXCLUDED.title,
   issuer = EXCLUDED.issuer,
+  credential_id = COALESCE(EXCLUDED.credential_id, public.certificates.credential_id),
+  issue_date = COALESCE(EXCLUDED.issue_date, public.certificates.issue_date),
+  verify_url = COALESCE(EXCLUDED.verify_url, public.certificates.verify_url),
+  preview_storage_path = COALESCE(EXCLUDED.preview_storage_path, public.certificates.preview_storage_path),
   summary = EXCLUDED.summary,
   display_order = EXCLUDED.display_order;
+
+-- Verified Project Media (idempotent)
+INSERT INTO public.project_media (
+  project_id, media_type, storage_bucket, storage_path, alt_text, caption, display_order, is_public
+)
+SELECT
+  p.id,
+  'screenshot',
+  'project-assets',
+  '/images/projects/edgefnf.png',
+  'EdgeFNF fake news detection showcase preview',
+  'EdgeFNF — Edge-based Fake News Detection using TinyBERT, Federated Learning & XAI',
+  1,
+  true
+FROM public.projects p
+WHERE p.slug = 'edgefnf'
+  AND NOT EXISTS (
+    SELECT 1
+    FROM public.project_media pm
+    WHERE pm.project_id = p.id
+      AND pm.storage_path = '/images/projects/edgefnf.png'
+  );
 
 -- Roles (4 interactive roles)
 INSERT INTO public.roles (slug, title, short_title, badge_label, tagline, description, accent_tone, illustration_key, tools_config, display_order)

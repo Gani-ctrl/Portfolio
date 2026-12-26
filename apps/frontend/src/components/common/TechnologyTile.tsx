@@ -3,6 +3,7 @@ import { TechLogo } from "./TechLogo";
 interface TechnologyTileProps {
   name: string;
   iconKey: string;
+  logoUrl?: string | null;
   selected?: boolean;
   onSelect?: () => void;
   size?: "md" | "sm";
@@ -17,6 +18,7 @@ interface TechnologyTileProps {
 export function TechnologyTile({
   name,
   iconKey,
+  logoUrl,
   selected = false,
   onSelect,
   size = "md",
@@ -39,7 +41,16 @@ export function TechnologyTile({
             : "group-hover:drop-shadow-[0_0_10px_var(--glow-gold)]"
         }`}
       >
-        <TechLogo iconKey={iconKey} className={iconSizeClass} />
+        {logoUrl ? (
+          <img
+            src={logoUrl}
+            alt=""
+            className={`${iconSizeClass} object-contain`}
+            loading="lazy"
+          />
+        ) : (
+          <TechLogo iconKey={iconKey} className={iconSizeClass} />
+        )}
       </span>
 
       <span

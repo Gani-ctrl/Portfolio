@@ -7,7 +7,8 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run dev:frontend",
+    "dev": "node scripts/dev.mjs",
+    "dev:all": "node scripts/dev.mjs",
     "dev:frontend": "npm --workspace=@portfolio/frontend run dev",
     "dev:backend": "npm --workspace=@portfolio/backend run dev",
     "build:packages": "npm --workspace=@portfolio/shared-types run build && npm --workspace=@portfolio/validation run build",
@@ -17,6 +18,9 @@
     "typecheck": "npm --workspace=@portfolio/shared-types run typecheck && npm --workspace=@portfolio/validation run typecheck && npm --workspace=@portfolio/backend run typecheck && npm --workspace=@portfolio/frontend run typecheck",
     "lint": "npm --workspace=@portfolio/backend run lint && npm --workspace=@portfolio/frontend run lint",
     "test": "npm run build:packages && npm --workspace=@portfolio/backend run test",
-    "preview:frontend": "npm --workspace=@portfolio/frontend run preview"
+    "preview:frontend": "npm --workspace=@portfolio/frontend run preview",
+    "admin:provision": "node scripts/provision-admin.mjs",
+    "admin:seed": "node scripts/provision-admin.mjs --seed",
+    "migrate:certificates": "node scripts/migrate-certificates.mjs"
   }
 }

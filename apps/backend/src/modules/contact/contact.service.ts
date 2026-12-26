@@ -1,21 +1,41 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import type {
+  ContactAttachmentDto,
   ContactChannelResult,
   ContactSubmissionResponse,
   NotificationChannelStatus,
+  SubmissionLifecycleStatus,
 } from "@portfolio/shared-types";
-import { validateContactSubmission } from "@portfolio/validation";
+import {
+  CONTACT_ATTACHMENT_LIMITS,
+  validateContactSubmission,
+} from "@portfolio/validation";
 import type { BackendEnv } from "../../config/env.js";
-import { getSupabaseAdminClient } from "../../database/supabaseAdmin.js";
+import {
+  canUseDevLocalFallback,
+  getSupabaseAdminClient,
+  getSupabaseAnonClient,
+} from "../../database/supabaseAdmin.js";
 import { HttpError } from "../../middleware/errorHandler.js";
 import {
+  addDevContactMessage,
+  updateDevContactMessageDelivery,
+} from "../../services/devCmsStore.js";
+import { validateContactAttachmentBinary } from "../../utils/fileValidation.js";
+import {
   sendResendEmailNotification,
+  type EmailAttachmentInput,
   type EmailNotificationPayload,
 } from "./emailNotification.service.js";
-import {
-  sendMetaWhatsAppNotification,
-  type WhatsAppNotificationPayload,
-} from "./whatsappNotification.service.js";
+
+export interface IncomingContactFile {
+  originalname: string;
+  mimetype?: string;
+  size: number;
+  buffer: Buffer;
+}
 
 export interface StoredContactMessage {
   id: string;
@@ -24,41 +44,31 @@ export interface StoredContactMessage {
   subject: string;
   message: string;
   status: "new";
+  submissionStatus: SubmissionLifecycleStatus;
   emailStatus: NotificationChannelStatus;
   emailProviderId?: string | null;
   emailError?: string | null;
-  whatsappStatus: NotificationChannelStatus;
-  whatsappMessageId?: string | null;
-  whatsappError?: string | null;
+  attachments?: ContactAttachmentDto[];
   idempotencyKey?: string | null;
   createdAt: string;
 }
 
-export interface NotificationSenders {
-  sendEmail: (
-    env: BackendEnv,
-    payload: EmailNotificationPayload,
-  ) => Promise<ContactChannelResult>;
-  sendWhatsApp: (
-    env: BackendEnv,
-    payload: WhatsAppNotificationPayload,
-  ) => Promise<ContactChannelResult>;
-}
+export type ContactEmailSender = (
+  env: BackendEnv,
+  payload: EmailNotificationPayload,
+) => Promise<ContactChannelResult>;
 
-const DEFAULT_SENDERS: NotificationSenders = {
-  sendEmail: (env, payload) => sendResendEmailNotification(env, payload),
-  sendWhatsApp: (env, payload) => sendMetaWhatsAppNotification(env, payload),
-};
+const DEFAULT_EMAIL_SENDER: ContactEmailSender = (env, payload) =>
+  sendResendEmailNotification(env, payload);
 
-// Bounded local memory store used when Supabase environment variables are absent.
+// Bounded local memory fallback used when SUPABASE_SERVICE_ROLE_KEY is absent.
 const devMessageBuffer: StoredContactMessage[] = [];
 
 function hashIpAddress(rawIp: string): string {
   return crypto.createHash("sha256").update(rawIp).digest("hex");
 }
 
-function toChannelResult(
-  provider: "resend" | "whatsapp_cloud",
+function toEmailResult(
   status: NotificationChannelStatus,
   messageId?: string | null,
   error?: string | null,
@@ -66,60 +76,226 @@ function toChannelResult(
   const safeStatus = status === "pending" ? "failed" : status;
   return {
     status: safeStatus,
-    provider,
+    provider: "resend",
     messageId: messageId ?? null,
     error: error ?? null,
   };
+}
+
+function computeSubmissionStatus(
+  emailRes: ContactChannelResult,
+): SubmissionLifecycleStatus {
+  return emailRes.status === "sent" ? "completed" : "failed";
+}
+
+function sanitizePublicEmailDelivery(
+  emailRes: ContactChannelResult,
+): ContactChannelResult {
+  // Never leak provider HTTP messages, configuration variable names, or internal reasons to visitors.
+  return {
+    status: emailRes.status,
+    provider: emailRes.provider,
+    messageId: emailRes.messageId ?? null,
+    error: null,
+  };
+}
+
+function sanitizePublicAttachments(
+  items: ContactAttachmentDto[],
+): ContactAttachmentDto[] {
+  return items.map((item) => ({
+    id: item.id,
+    fileName: item.fileName,
+    mimeType: item.mimeType,
+    sizeBytes: item.sizeBytes,
+    storageBucket: null,
+    storagePath: null,
+  }));
+}
+
+function parseStoredAttachments(raw: unknown): ContactAttachmentDto[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === "object"))
+    .map((entry, idx) => ({
+      id: typeof entry.id === "string" ? entry.id : `att-${idx}`,
+      fileName: typeof entry.fileName === "string" ? entry.fileName : "attachment",
+      mimeType: typeof entry.mimeType === "string" ? entry.mimeType : "application/octet-stream",
+      sizeBytes: typeof entry.sizeBytes === "number" ? entry.sizeBytes : 0,
+      storageBucket: entry.storageBucket === "admin-uploads" ? "admin-uploads" : null,
+      storagePath: typeof entry.storagePath === "string" ? entry.storagePath : null,
+    }));
 }
 
 function normalizeOutcome(
   id: string,
   persisted: "supabase" | "memory-dev",
   emailRes: ContactChannelResult,
-  whatsappRes: ContactChannelResult,
   idempotentReplay: boolean,
+  attachments: ContactAttachmentDto[] = [],
 ): ContactSubmissionResponse {
-  const channels = {
-    email: emailRes,
-    whatsapp: whatsappRes,
-  };
+  const submissionStatus = computeSubmissionStatus(emailRes);
+  const publicEmailDelivery = sanitizePublicEmailDelivery(emailRes);
+  const publicAttachments = sanitizePublicAttachments(attachments);
 
-  if (emailRes.status === "sent" || whatsappRes.status === "sent") {
+  if (emailRes.status === "sent") {
     return {
       ok: true,
       id,
       idempotentReplay,
       persisted,
-      message: "Your message has been submitted successfully. Thank you for reaching out.",
-      channels,
+      submissionStatus,
+      message: "Message received and email notification sent.",
+      emailDelivery: publicEmailDelivery,
+      ...(publicAttachments.length > 0 ? { attachments: publicAttachments } : {}),
     };
   }
 
-  if (
-    emailRes.status === "unconfigured" &&
-    whatsappRes.status === "unconfigured"
-  ) {
+  if (emailRes.status === "unconfigured") {
     throw new HttpError(
       503,
-      "Your message was saved, but live Email (Resend) and WhatsApp Cloud notifications are not configured yet on the backend. Please configure provider credentials in .env or email tirumalaganeshd@gmail.com directly.",
+      "Your message has been received, but email delivery is currently unavailable. Please try again shortly or email tirumalaganeshd@gmail.com directly.",
       undefined,
-      { id, persisted, channels },
+      { id, persisted, submissionStatus, emailDelivery: publicEmailDelivery },
     );
   }
 
   throw new HttpError(
     502,
-    "Your message was stored safely, but notification delivery failed across active providers. Please click retry to re-attempt delivery safely.",
+    "Your message was saved safely, but email delivery failed. Use Safe Retry to attempt delivery again without duplicate submissions.",
     undefined,
-    { id, persisted, channels },
+    { id, persisted, submissionStatus, emailDelivery: publicEmailDelivery },
   );
+}
+
+interface PreparedAttachment {
+  id: string;
+  fileName: string;
+  safeBaseName: string;
+  extension: string;
+  mimeType: string;
+  sizeBytes: number;
+  buffer: Buffer;
+}
+
+function validateAndPrepareAttachments(
+  files: IncomingContactFile[] | undefined,
+): PreparedAttachment[] {
+  if (!files || files.length === 0) return [];
+  if (files.length > CONTACT_ATTACHMENT_LIMITS.maxFiles) {
+    throw new HttpError(
+      400,
+      `You can attach up to ${CONTACT_ATTACHMENT_LIMITS.maxFiles} files per message.`,
+    );
+  }
+
+  let totalBytes = 0;
+  const prepared: PreparedAttachment[] = [];
+
+  for (const file of files) {
+    totalBytes += file.buffer.length;
+    if (totalBytes > CONTACT_ATTACHMENT_LIMITS.maxTotalBytes) {
+      throw new HttpError(
+        400,
+        "Combined attachments exceed the 10 MB total limit.",
+      );
+    }
+
+    const check = validateContactAttachmentBinary(
+      file.buffer,
+      file.originalname,
+    );
+    if (!check.ok) {
+      throw new HttpError(400, check.error);
+    }
+
+    prepared.push({
+      id: `att_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`,
+      fileName: path.basename(file.originalname) || `${check.file.safeBaseName}${check.file.extension}`,
+      safeBaseName: check.file.safeBaseName,
+      extension: check.file.extension,
+      mimeType: check.file.mimeType,
+      sizeBytes: check.file.sizeBytes,
+      buffer: check.file.buffer,
+    });
+  }
+
+  return prepared;
+}
+
+async function persistPreparedAttachments(
+  env: BackendEnv,
+  recordId: string,
+  prepared: PreparedAttachment[],
+  supabaseAdmin: ReturnType<typeof getSupabaseAdminClient>,
+): Promise<ContactAttachmentDto[]> {
+  if (prepared.length === 0) return [];
+
+  const stored: ContactAttachmentDto[] = [];
+  for (const item of prepared) {
+    const objectPath = `private/contact/${recordId}/${Date.now()}-${item.safeBaseName}${item.extension}`;
+
+    if (supabaseAdmin) {
+      const up = await supabaseAdmin.storage
+        .from("admin-uploads")
+        .upload(objectPath, item.buffer, {
+          contentType: item.mimeType,
+          upsert: false,
+        });
+      if (up.error) {
+        throw new HttpError(
+          502,
+          "Failed to securely store uploaded attachment.",
+        );
+      }
+      stored.push({
+        id: item.id,
+        fileName: item.fileName,
+        mimeType: item.mimeType,
+        sizeBytes: item.sizeBytes,
+        storageBucket: "admin-uploads",
+        storagePath: objectPath,
+      });
+    } else if (canUseDevLocalFallback(env)) {
+      const devRoot = env.devDataFile
+        ? path.join(path.dirname(env.devDataFile), "uploads")
+        : path.resolve(process.cwd(), ".data/uploads");
+      const destPath = path.resolve(devRoot, "admin-uploads", objectPath);
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      fs.writeFileSync(destPath, item.buffer);
+      stored.push({
+        id: item.id,
+        fileName: item.fileName,
+        mimeType: item.mimeType,
+        sizeBytes: item.sizeBytes,
+        storageBucket: "admin-uploads",
+        storagePath: objectPath,
+      });
+    } else {
+      stored.push({
+        id: item.id,
+        fileName: item.fileName,
+        mimeType: item.mimeType,
+        sizeBytes: item.sizeBytes,
+        storageBucket: null,
+        storagePath: null,
+      });
+    }
+  }
+
+  return stored;
 }
 
 export async function submitContactMessage(
   env: BackendEnv,
   payload: unknown,
-  meta: { clientIp: string; userAgent?: string; headerIdempotencyKey?: string },
-  senders: NotificationSenders = DEFAULT_SENDERS,
+  meta: {
+    clientIp: string;
+    userAgent?: string;
+    headerIdempotencyKey?: string;
+    files?: IncomingContactFile[];
+  },
+  sendEmail: ContactEmailSender = DEFAULT_EMAIL_SENDER,
 ): Promise<ContactSubmissionResponse> {
   const rawBody =
     payload && typeof payload === "object"
@@ -141,197 +317,143 @@ export async function submitContactMessage(
     );
   }
 
-  const { name, email, subject, message, idempotencyKey } = validation.data;
-  const supabase = getSupabaseAdminClient(env);
+  const preparedAttachments = validateAndPrepareAttachments(meta.files);
+  const emailAttachments: EmailAttachmentInput[] = preparedAttachments.map(
+    (item) => ({
+      filename: item.fileName,
+      mimeType: item.mimeType,
+      sizeBytes: item.sizeBytes,
+      buffer: item.buffer,
+    }),
+  );
 
-  // 1. Check idempotency record first to avoid duplicate emails/WhatsApp messages on retry
-  if (supabase && idempotencyKey) {
-    const existingRes = await supabase
+  const { name, email, subject, message, idempotencyKey } = validation.data;
+  const supabaseAdmin = getSupabaseAdminClient(env);
+  const supabaseAnon = supabaseAdmin ? null : getSupabaseAnonClient(env);
+
+  // 1. Deduplicate retries via idempotency_key so retries never send duplicate emails
+  if (supabaseAdmin && idempotencyKey) {
+    const existingRes = await supabaseAdmin
       .from("contact_messages")
-      .select(
-        "id,email_status,email_provider_id,email_error,whatsapp_status,whatsapp_message_id,whatsapp_error,created_at",
-      )
+      .select("id,email_status,email_provider_id,email_error,attachments,created_at")
       .eq("idempotency_key", idempotencyKey)
       .maybeSingle();
 
     if (existingRes.data) {
       const existing = existingRes.data;
-      const emailDone = existing.email_status === "sent";
-      const whatsappDone = existing.whatsapp_status === "sent";
-
-      if (emailDone && whatsappDone) {
+      const existingAtts = parseStoredAttachments(existing.attachments);
+      if (existing.email_status === "sent") {
         return normalizeOutcome(
           existing.id,
           "supabase",
-          toChannelResult(
-            "resend",
+          toEmailResult(
             existing.email_status,
             existing.email_provider_id,
             existing.email_error,
           ),
-          toChannelResult(
-            "whatsapp_cloud",
-            existing.whatsapp_status,
-            existing.whatsapp_message_id,
-            existing.whatsapp_error,
-          ),
           true,
+          existingAtts,
         );
       }
 
       const receivedAtIso = existing.created_at ?? new Date().toISOString();
-      const [retryEmail, retryWhatsApp] = await Promise.all([
-        emailDone
-          ? Promise.resolve(
-              toChannelResult(
-                "resend",
-                existing.email_status,
-                existing.email_provider_id,
-                existing.email_error,
-              ),
-            )
-          : senders.sendEmail(env, {
-              name,
-              email,
-              subject,
-              message,
-              receivedAtIso,
-              idempotencyKey,
-            }),
-        whatsappDone
-          ? Promise.resolve(
-              toChannelResult(
-                "whatsapp_cloud",
-                existing.whatsapp_status,
-                existing.whatsapp_message_id,
-                existing.whatsapp_error,
-              ),
-            )
-          : senders.sendWhatsApp(env, {
-              name,
-              email,
-              subject,
-              message,
-              receivedAtIso,
-            }),
-      ]);
+      const retryEmail = await sendEmail(env, {
+        name,
+        email,
+        subject,
+        message,
+        receivedAtIso,
+        idempotencyKey,
+        attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
+      });
 
-      await supabase
+      const nextStatus = computeSubmissionStatus(retryEmail);
+      await supabaseAdmin
         .from("contact_messages")
         .update({
+          submission_status: nextStatus,
           email_status: retryEmail.status,
           email_provider_id: retryEmail.messageId ?? null,
           email_error: retryEmail.error ?? null,
-          whatsapp_status: retryWhatsApp.status,
-          whatsapp_message_id: retryWhatsApp.messageId ?? null,
-          whatsapp_error: retryWhatsApp.error ?? null,
         })
         .eq("id", existing.id);
 
-      return normalizeOutcome(
-        existing.id,
-        "supabase",
-        retryEmail,
-        retryWhatsApp,
-        true,
-      );
+      return normalizeOutcome(existing.id, "supabase", retryEmail, true, existingAtts);
     }
-  } else if (!supabase && idempotencyKey) {
+  } else if (!supabaseAdmin && idempotencyKey) {
     const existingLocal = devMessageBuffer.find(
       (item) => item.idempotencyKey === idempotencyKey,
     );
     if (existingLocal) {
-      const emailDone = existingLocal.emailStatus === "sent";
-      const whatsappDone = existingLocal.whatsappStatus === "sent";
-
-      if (emailDone && whatsappDone) {
+      if (existingLocal.emailStatus === "sent") {
         return normalizeOutcome(
           existingLocal.id,
-          "memory-dev",
-          toChannelResult(
-            "resend",
+          supabaseAnon ? "supabase" : "memory-dev",
+          toEmailResult(
             existingLocal.emailStatus,
             existingLocal.emailProviderId,
             existingLocal.emailError,
           ),
-          toChannelResult(
-            "whatsapp_cloud",
-            existingLocal.whatsappStatus,
-            existingLocal.whatsappMessageId,
-            existingLocal.whatsappError,
-          ),
           true,
+          existingLocal.attachments ?? [],
         );
       }
 
-      const [retryEmail, retryWhatsApp] = await Promise.all([
-        emailDone
-          ? Promise.resolve(
-              toChannelResult(
-                "resend",
-                existingLocal.emailStatus,
-                existingLocal.emailProviderId,
-                existingLocal.emailError,
-              ),
-            )
-          : senders.sendEmail(env, {
-              name,
-              email,
-              subject,
-              message,
-              receivedAtIso: existingLocal.createdAt,
-              idempotencyKey,
-            }),
-        whatsappDone
-          ? Promise.resolve(
-              toChannelResult(
-                "whatsapp_cloud",
-                existingLocal.whatsappStatus,
-                existingLocal.whatsappMessageId,
-                existingLocal.whatsappError,
-              ),
-            )
-          : senders.sendWhatsApp(env, {
-              name,
-              email,
-              subject,
-              message,
-              receivedAtIso: existingLocal.createdAt,
-            }),
-      ]);
+      const retryEmail = await sendEmail(env, {
+        name,
+        email,
+        subject,
+        message,
+        receivedAtIso: existingLocal.createdAt,
+        idempotencyKey,
+        attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
+      });
 
       existingLocal.emailStatus = retryEmail.status;
       existingLocal.emailProviderId = retryEmail.messageId ?? null;
       existingLocal.emailError = retryEmail.error ?? null;
-      existingLocal.whatsappStatus = retryWhatsApp.status;
-      existingLocal.whatsappMessageId = retryWhatsApp.messageId ?? null;
-      existingLocal.whatsappError = retryWhatsApp.error ?? null;
+      existingLocal.submissionStatus = computeSubmissionStatus(retryEmail);
+      updateDevContactMessageDelivery(env, existingLocal.id, {
+        submissionStatus: existingLocal.submissionStatus,
+        emailStatus: retryEmail.status,
+        emailProviderId: retryEmail.messageId ?? null,
+        emailError: retryEmail.error ?? null,
+      });
 
       return normalizeOutcome(
         existingLocal.id,
-        "memory-dev",
+        supabaseAnon ? "supabase" : "memory-dev",
         retryEmail,
-        retryWhatsApp,
         true,
+        existingLocal.attachments ?? [],
       );
     }
   }
 
-  // 2. Persist initial message record first, then run both channels independently
+  // 2. Store validated attachments & contact submission before attempting email delivery
   const createdAt = new Date().toISOString();
   let recordId = crypto.randomUUID();
+  let persistedMode: "supabase" | "memory-dev" = "memory-dev";
+  const storedAttachments = await persistPreparedAttachments(
+    env,
+    recordId,
+    preparedAttachments,
+    supabaseAdmin,
+  );
 
-  if (supabase) {
-    const insertRes = await supabase
+  if (supabaseAdmin) {
+    const insertRes = await supabaseAdmin
       .from("contact_messages")
       .insert({
+        id: recordId,
         sender_name: name,
         sender_email: email,
         subject,
         message,
+        attachments: storedAttachments,
         status: "new",
+        submission_status: "received",
         email_status: "pending",
-        whatsapp_status: "pending",
         idempotency_key: idempotencyKey ?? null,
         source_ip_hash: hashIpAddress(meta.clientIp),
         user_agent: (meta.userAgent ?? "").slice(0, 300) || null,
@@ -340,62 +462,73 @@ export async function submitContactMessage(
       .single();
 
     if (insertRes.error || !insertRes.data) {
+      if (env.nodeEnv !== "test") {
+        console.error(
+          `[contact/db] Supabase admin insert failed: ${insertRes.error?.message ?? "unknown error"}`,
+        );
+      }
       throw new HttpError(
         502,
-        "Unable to store your message right now. Please try again or email tirumalaganeshd@gmail.com directly.",
+        "Unable to store your message in the database right now. Please try again or email tirumalaganeshd@gmail.com directly.",
       );
     }
     recordId = insertRes.data.id;
+    persistedMode = "supabase";
+  } else if (supabaseAnon) {
+    const anonInsertRes = await supabaseAnon.from("contact_messages").insert({
+      sender_name: name,
+      sender_email: email,
+      subject,
+      message,
+      attachments: storedAttachments,
+      status: "new",
+      submission_status: "received",
+      email_status: "pending",
+      idempotency_key: idempotencyKey ?? null,
+      source_ip_hash: hashIpAddress(meta.clientIp),
+      user_agent: (meta.userAgent ?? "").slice(0, 300) || null,
+    });
+
+    if (!anonInsertRes.error) {
+      persistedMode = "supabase";
+    } else if (env.nodeEnv !== "test") {
+      console.warn(
+        `[contact/db] Supabase anon insert skipped (${anonInsertRes.error.message}); recording in memory fallback.`,
+      );
+    }
   }
 
-  const [emailSettled, whatsappSettled] = await Promise.allSettled([
-    senders.sendEmail(env, {
+  // 3. Dispatch Resend email notification (including verified attachments)
+  let emailResult: ContactChannelResult;
+  try {
+    emailResult = await sendEmail(env, {
       name,
       email,
       subject,
       message,
       receivedAtIso: createdAt,
       idempotencyKey,
-    }),
-    senders.sendWhatsApp(env, {
-      name,
-      email,
-      subject,
-      message,
-      receivedAtIso: createdAt,
-    }),
-  ]);
+      attachments: emailAttachments.length > 0 ? emailAttachments : undefined,
+    });
+  } catch {
+    emailResult = {
+      status: "failed",
+      provider: "resend",
+      messageId: null,
+      error: "Unexpected error in email notification worker.",
+    };
+  }
 
-  const emailResult: ContactChannelResult =
-    emailSettled.status === "fulfilled"
-      ? emailSettled.value
-      : {
-          status: "failed",
-          provider: "resend",
-          messageId: null,
-          error: "Unexpected error in email notification worker.",
-        };
+  const finalSubmissionStatus = computeSubmissionStatus(emailResult);
 
-  const whatsappResult: ContactChannelResult =
-    whatsappSettled.status === "fulfilled"
-      ? whatsappSettled.value
-      : {
-          status: "failed",
-          provider: "whatsapp_cloud",
-          messageId: null,
-          error: "Unexpected error in WhatsApp notification worker.",
-        };
-
-  if (supabase) {
-    await supabase
+  if (supabaseAdmin) {
+    await supabaseAdmin
       .from("contact_messages")
       .update({
+        submission_status: finalSubmissionStatus,
         email_status: emailResult.status,
         email_provider_id: emailResult.messageId ?? null,
         email_error: emailResult.error ?? null,
-        whatsapp_status: whatsappResult.status,
-        whatsapp_message_id: whatsappResult.messageId ?? null,
-        whatsapp_error: whatsappResult.error ?? null,
       })
       .eq("id", recordId);
 
@@ -403,8 +536,8 @@ export async function submitContactMessage(
       recordId,
       "supabase",
       emailResult,
-      whatsappResult,
       false,
+      storedAttachments,
     );
   }
 
@@ -415,12 +548,11 @@ export async function submitContactMessage(
     subject,
     message,
     status: "new",
+    submissionStatus: finalSubmissionStatus,
     emailStatus: emailResult.status,
     emailProviderId: emailResult.messageId ?? null,
     emailError: emailResult.error ?? null,
-    whatsappStatus: whatsappResult.status,
-    whatsappMessageId: whatsappResult.messageId ?? null,
-    whatsappError: whatsappResult.error ?? null,
+    attachments: storedAttachments,
     idempotencyKey: idempotencyKey ?? null,
     createdAt,
   });
@@ -428,12 +560,26 @@ export async function submitContactMessage(
     devMessageBuffer.length = 100;
   }
 
+  addDevContactMessage(env, {
+    id: recordId,
+    senderName: name,
+    senderEmail: email,
+    subject,
+    message,
+    submissionStatus: finalSubmissionStatus,
+    emailStatus: emailResult.status,
+    emailProviderId: emailResult.messageId ?? null,
+    emailError: emailResult.error ?? null,
+    attachments: storedAttachments,
+    createdAt,
+  });
+
   return normalizeOutcome(
     recordId,
-    "memory-dev",
+    persistedMode,
     emailResult,
-    whatsappResult,
     false,
+    storedAttachments,
   );
 }
 
@@ -452,7 +598,7 @@ export async function listContactMessagesAdmin(env: BackendEnv): Promise<{
   const { data, error } = await supabase
     .from("contact_messages")
     .select(
-      "id,sender_name,sender_email,subject,message,status,email_status,email_provider_id,email_error,whatsapp_status,whatsapp_message_id,whatsapp_error,idempotency_key,created_at",
+      "id,sender_name,sender_email,subject,message,status,submission_status,email_status,email_provider_id,email_error,attachments,idempotency_key,created_at",
     )
     .order("created_at", { ascending: false })
     .limit(50);
@@ -469,13 +615,12 @@ export async function listContactMessagesAdmin(env: BackendEnv): Promise<{
       subject: row.subject,
       message: row.message,
       status: "new",
+      submissionStatus:
+        (row.submission_status as SubmissionLifecycleStatus) ?? "received",
       emailStatus: (row.email_status as NotificationChannelStatus) ?? "pending",
       emailProviderId: row.email_provider_id ?? null,
       emailError: row.email_error ?? null,
-      whatsappStatus:
-        (row.whatsapp_status as NotificationChannelStatus) ?? "pending",
-      whatsappMessageId: row.whatsapp_message_id ?? null,
-      whatsappError: row.whatsapp_error ?? null,
+      attachments: parseStoredAttachments(row.attachments),
       idempotencyKey: row.idempotency_key ?? null,
       createdAt: row.created_at,
     })),

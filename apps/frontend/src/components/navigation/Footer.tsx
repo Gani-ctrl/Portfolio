@@ -1,65 +1,103 @@
-import { ArrowUp, Mail } from "lucide-react";
 import type { SocialLinkDto } from "@portfolio/shared-types";
 import { GdMonogram } from "@/components/common/GdMonogram";
-import { PORTFOLIO_COPYRIGHT, PORTFOLIO_EMAIL } from "@/data/portfolioFallback";
+import {
+  SocialBrandIcon,
+  type SocialBrandKey,
+} from "@/components/common/SocialBrandIcons";
+import { PORTFOLIO_COPYRIGHT } from "@/data/portfolioFallback";
 
 interface FooterProps {
   socialLinks: SocialLinkDto[];
   email?: string;
+  ownerName?: string;
 }
 
-export function Footer({ socialLinks, email = PORTFOLIO_EMAIL }: FooterProps) {
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+export function Footer({ socialLinks }: FooterProps) {
+  const findUrl = (id: SocialBrandKey, fallbackUrl: string | null = null) => {
+    const match = socialLinks.find((s) => s.id === id && s.isPublished !== false);
+    const trimmed = match?.url?.trim();
+    return trimmed && trimmed.length > 0 ? trimmed : fallbackUrl;
   };
 
-  const configuredLinks = socialLinks.filter((link) => Boolean(link.url));
+  const envXUrl =
+    (import.meta.env.VITE_X_URL as string | undefined)?.trim() || null;
+  const envDiscordUrl =
+    (import.meta.env.VITE_DISCORD_URL as string | undefined)?.trim() || null;
+
+  const footerIcons: Array<{
+    key: SocialBrandKey;
+    label: string;
+    url: string | null;
+  }> = [
+    {
+      key: "instagram",
+      label: "Instagram",
+      url: findUrl("instagram", "https://www.instagram.com/__ganesh_0418/"),
+    },
+    {
+      key: "x",
+      label: "X",
+      url: findUrl("x", envXUrl),
+    },
+    {
+      key: "linkedin",
+      label: "LinkedIn",
+      url: findUrl(
+        "linkedin",
+        "https://www.linkedin.com/in/tirumala-ganesh-dasari-648512297/",
+      ),
+    },
+    {
+      key: "discord",
+      label: "Discord",
+      url: findUrl("discord", envDiscordUrl),
+    },
+  ];
 
   return (
-    <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-midnight)]/75 py-8">
+    <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-obsidian)]/95 py-6">
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
-          <GdMonogram className="h-6 w-6" />
-          <span className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-            Dasari Tirumala Ganesh
-          </span>
+          <GdMonogram className="h-6 w-6 shrink-0" />
+          <p className="text-center text-xs text-[var(--text-secondary)] sm:text-left">
+            {PORTFOLIO_COPYRIGHT}
+          </p>
         </div>
 
-        <p className="text-center text-xs text-[var(--text-muted)]">
-          {PORTFOLIO_COPYRIGHT}
-        </p>
-
-        <div className="flex items-center gap-4">
-          <a
-            href={`mailto:${email}`}
-            aria-label={`Email ${email}`}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-gold)]"
-          >
-            <Mail className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Email</span>
-          </a>
-
-          {configuredLinks.map((social) => (
-            <a
-              key={social.id}
-              href={social.url ?? "#"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-gold)]"
-            >
-              {social.label}
-            </a>
-          ))}
-
-          <button
-            type="button"
-            onClick={scrollToTop}
-            aria-label="Back to top"
-            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-1)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--accent-gold)]"
-          >
-            <span>Top</span>
-            <ArrowUp className="h-3 w-3" />
-          </button>
+        <div className="flex items-center gap-5" aria-label="Footer social links">
+          {footerIcons.map((item) =>
+            item.url ? (
+              <a
+                key={item.key}
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={item.label}
+                title={item.label}
+                className="inline-flex items-center justify-center text-[var(--text-secondary)] transition-all duration-200 hover:scale-110 hover:text-[var(--accent-gold)]"
+              >
+                <SocialBrandIcon
+                  platform={item.key}
+                  variant="mono"
+                  className="h-5 w-5"
+                />
+              </a>
+            ) : (
+              <span
+                key={item.key}
+                role="img"
+                aria-label={`${item.label} (configure URL in Admin Settings)`}
+                title={`Configure ${item.label} URL in Admin CMS → Site Settings`}
+                className="inline-flex items-center justify-center text-[var(--text-secondary)]/70 transition-colors duration-200 hover:text-[var(--text-primary)]"
+              >
+                <SocialBrandIcon
+                  platform={item.key}
+                  variant="mono"
+                  className="h-5 w-5"
+                />
+              </span>
+            ),
+          )}
         </div>
       </div>
     </footer>

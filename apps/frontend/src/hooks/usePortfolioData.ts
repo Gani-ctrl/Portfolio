@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { loadPortfolioSnapshot, type PortfolioSnapshot } from "@/services/api";
 import {
   FALLBACK_CERTIFICATES,
+  FALLBACK_HERO_CONTENT,
   FALLBACK_PROJECTS,
   FALLBACK_ROLES,
   FALLBACK_ROLE_RESOURCES,
@@ -16,8 +17,36 @@ const INITIAL_STATE: PortfolioSnapshot = {
     ownerName: "Dasari Tirumala Ganesh",
     email: PORTFOLIO_EMAIL,
     resumeUrl: "/assets/Dasari_Tirumala_Ganesh_Resume.pdf",
-    portraitUrl: null,
+    portraitUrl: "/images/ganesh-portrait.webp",
     defaultTheme: "dark",
+    publicSections: {
+      roles: true,
+      techStack: true,
+      projects: true,
+      certificates: true,
+      contact: true,
+      resume: true,
+    },
+  },
+  profile: {
+    fullName: FALLBACK_HERO_CONTENT.fullName,
+    headlineTitles: FALLBACK_HERO_CONTENT.titles,
+    shortIntro: FALLBACK_HERO_CONTENT.titles.join(" | "),
+    heroDescription: FALLBACK_HERO_CONTENT.summary,
+    portraitUrl: "/images/ganesh-portrait.webp",
+    degree: "B.Tech in Computer Science & Engineering",
+    college: "Lakireddy Bali Reddy College of Engineering",
+    universityStatus: "Autonomous, JNTUK",
+    cgpa: "7.6",
+    locationLabel: "Andhra Pradesh, India",
+    interests: [
+      "Product Design",
+      "Full Stack Development",
+      "UI/UX Design",
+      "Artificial Intelligence",
+      "Problem Solving",
+      "Technology & Innovation",
+    ],
   },
   socialLinks: FALLBACK_SOCIAL_LINKS,
   projects: FALLBACK_PROJECTS,
@@ -31,13 +60,19 @@ const INITIAL_STATE: PortfolioSnapshot = {
 export function usePortfolioData() {
   const [snapshot, setSnapshot] = useState<PortfolioSnapshot>(INITIAL_STATE);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadPortfolioSnapshot(controller.signal).then((loaded) => {
-      setSnapshot(loaded);
-    });
-    return () => controller.abort();
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    const loaded = await loadPortfolioSnapshot(signal);
+    setSnapshot(loaded);
   }, []);
 
-  return snapshot;
+  useEffect(() => {
+    const controller = new AbortController();
+    void refresh(controller.signal);
+    return () => controller.abort();
+  }, [refresh]);
+
+  return {
+    ...snapshot,
+    refresh,
+  };
 }
